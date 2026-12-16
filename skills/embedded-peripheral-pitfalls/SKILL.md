@@ -1,14 +1,18 @@
 ---
-name: embedded-peripheral-pitfalls
-description: 配置 MCU 外设前对照避坑清单，或排查"配置看起来都对但就是不工作"：RCC 时钟使能与顺序、GPIO 复用/开漏/上拉/5V 兼容、EXTI 与 NVIC 中断（标志清除/优先级分组）、定时器（ARR/PSC/PWM 频率/死区）、ADC（采样时间/校准/序列）、DMA（循环模式/地址自增/宽度/标志清除/请求映射）、UART 波特率、I2C（上拉/时钟拉伸/地址）、SPI（CPOL/CPHA/片选/溢出）、CAN（位时序/过滤器/终端电阻）、低功耗（唤醒/待机）、看门狗（喂狗/窗口/调试冻结）、USB（HSI48 时钟/上拉软断开/端点缓冲对齐/CDC 驱动）、片上 Flash 擦写、RTC（时钟源/写保护/首次上电判定）、DAC/CRC/MPU、调试与链接（semihosting/SWO/DBGMCU/VTOR/栈堆/段溢出）、以太网（RMII 时钟/MDIO/cache/lwIP 内存）、SD 卡、C 代码、Modbus、1-Wire 传感器总线。二十五类外设 148 个实战坑，每坑=症状+对策，含配置口诀。Use when configuring MCU peripherals, checking init code, or troubleshooting peripheral misconfiguration. 与 verify 分工：verify 查寄存器写入合法性，本库查配置语义陷阱。不用于：故障已发生要定位根因（用 embedded-debug-trees）、寄存器事实查询（用 embedded-register-lookup）。
-license: MIT
-compatibility: Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。
+name: "embedded-peripheral-pitfalls"
+description: "配置 MCU 外设前对照避坑清单，或排查\"配置看起来都对但就是不工作\"：RCC 时钟使能与顺序、GPIO 复用/开漏/上拉/5V 兼容、EXTI 与 NVIC 中断（标志清除/优先级分组）、定时器（ARR/PSC/PWM 频率/死区）、ADC（采样时间/校准/序列）、DMA（循环模式/地址自增/宽度/标志清除/请求映射）、UART 波特率、I2C（上拉/时钟拉伸/地址）、SPI（CPOL/CPHA/片选/溢出）、CAN（位时序/过滤器/终端电阻）、低功耗（唤醒/待机）、看门狗（喂狗/窗口/调试冻结）、USB（HSI48 时钟/上拉软断开/端点缓冲对齐/CDC 驱动）、片上 Flash 擦写、RTC（时钟源/写保护/首次上电判定）、DAC/CRC/MPU、调试与链接（semihosting/SWO/DBGMCU/VTOR/栈堆/段溢出）、以太网（RMII 时钟/MDIO/cache/lwIP 内存）、SD 卡、C 代码、Modbus、1-Wire 传感器总线。二十五类外设 148 个实战坑，每坑=症状+对策，含配置口诀。Use when configuring MCU peripherals, checking init code, or troubleshooting peripheral misconfiguration. 与 verify 分工：verify 查寄存器写入合法性，本库查配置语义陷阱。配置前问某个外设有什么坑时直接给清单；要审一整份初始化代码时逐外设对照，标出必改项与依据。不用于：故障已发生要定位根因（用 embedded-debug-trees）、寄存器事实查询（用 embedded-register-lookup）。；不用于：已经有逻辑分析仪/示波器波形或抓包要解码（用 embedded-waveform-decode）、共享变量/ISR 静态代码审查（用 embedded-code-reviewer）、FOC/电机不转（用 embedded-foc-diagnose）、PCB 布局布线（用 hw-pcb-review）、现成驱动模板（用 embedded-driver-templates）、生成初始化代码（用 embedded-code-generator）。"
+license: "MIT"
+compatibility: "Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。"
 metadata:
-  author: fangcun
-  version: "1.2.2"
-  display_name: 嵌入式外设配置巡检器
+  author: "fangcun"
+  version: "1.3.1"
+  display_name: "MCU 外设配置避坑清单"
+  display_name_en: "MCU Peripheral Configuration Pitfalls"
+  examples_zh:
+  - "定时器 PWM 输出频率不对"
+  - "ADC 采出来一直是 0"
+  - "DMA 串口只收到一次数据"
 ---
-
 # 嵌入式外设配置巡检器
 
 给 AI 编程助手用的配置避坑知识库：二十五类外设的实战坑位，**每个坑=症状+对策**，配置类问题先对清单再回答，命中直接给解法不从头推导。
@@ -48,7 +52,7 @@ python scripts/pitfalls.py demo                          # 自检：加载 + 检
 
 ## 覆盖的外设类别
 
-RCC/时钟、GPIO、EXTI/NVIC 中断、定时器、ADC、DMA、USART、I2C、SPI、CAN/FDCAN、低功耗 PWR、看门狗 IWDG/WWDG、USB、片上 Flash、RTC、DAC、CRC、MPU、调试 DBGMCU/SWO、链接脚本、以太网 ETH、SD/MMC、C 语言、Modbus、1-Wire 传感器总线。
+RCC/时钟、GPIO、EXTI/NVIC 中断、定时器、ADC、DMA、USART、I2C、SPI、**I2S/SAI（音频）**、**QSPI/OSPI（外部 Flash）**、CAN/FDCAN、低功耗 PWR、看门狗 IWDG/WWDG、USB、片上 Flash、RTC、DAC、**COMP/OPAMP（模拟）**、CRC、MPU、调试 DBGMCU/SWO、链接脚本、以太网 ETH、SD/MMC、C 语言、Modbus、1-Wire 传感器总线。
 
 ## 覆盖边界（终态）
 
@@ -76,3 +80,9 @@ RCC/时钟、GPIO、EXTI/NVIC 中断、定时器、ADC、DMA、USART、I2C、SPI
 | 核验寄存器写入合法性 | embedded-register-verify |
 
 详细坑表见 `references/pitfalls.md`（由 assets/pitfalls.json 自动生成，与检索数据同源）。
+
+## 版本记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| 1.3.0 | 2026-12-02 | 新增 3 类 18 条：I2S/SAI（MCLK 缺失、主从配反、数据格式差一位就乱、位宽通道、DMA 断音）、QSPI/OSPI（QE 位没开、>16MB 未切 4 字节地址、dummy cycles 不足、XIP 配置不全）、COMP/OPAMP（无迟滞、轨到轨输入范围、失调），共 28 类 166 条；补 README 与上架平台字段 |

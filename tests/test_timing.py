@@ -34,9 +34,10 @@ def _expect(result):
 def test_uart_numeric():
     ok, text = _expect(timing.calc_uart(72e6, 115200))
     assert ok is True
-    assert "BRR（分频值）= 39" in text
-    assert "实际波特率 = 115384.62" in text
-    assert "误差 = 0.160%" in text
+    assert "USARTDIV = 39.0625" in text
+    assert "BRR = 625 = 0x0271（尾数 39，小数 1/16）" in text
+    assert "实际波特率 = 115200.00" in text
+    assert "误差 = 0.000%" in text
 
 
 def test_timer_numeric():
@@ -388,5 +389,6 @@ def test_cli_wires_new_options_and_list_count(capsys):
     assert "T0L = 850 ns" in capsys.readouterr().out
     assert timing.main(["list"]) == 0
     out = capsys.readouterr().out
-    assert "共 37 个计算器" in out
+    assert "共 44 个计算器" in out
     assert "sensor-lsb" in out
+    assert "opamp-bw" in out

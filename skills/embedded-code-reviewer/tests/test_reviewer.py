@@ -579,14 +579,32 @@ check("F15 R27: 裸指针形参不属本规则",
       not any(i["rule_id"] == 27 for i in _r27c["issues"]))
 
 # ================= 汇总 =================
+# 2026-12-01 修两处：
+#   1) 原来第一项写的是 passed（通过数）而不是总数，有失败时「N checks」会少算；
+#   2) 原来模块级直接 sys.exit，被 pytest 收集时抛 SystemExit 导致 INTERNALERROR，
+#      整个 tests 目录连「no tests ran」都报不出来。改为仅在脚本方式运行时退出。
+total = len(_results)
 passed = sum(1 for _, ok in _results if ok)
-failed = sum(1 for _, ok in _results if not ok)
-print(f"\nSummary: {passed} checks, {passed} passed, {failed} failed")
+failed = total - passed
+print(f"\nSummary: {total} checks, {passed} passed, {failed} failed")
 if failed:
     print("FAILED cases:")
     for name, ok in _results:
         if not ok:
             print("  - " + name)
-    sys.exit(1)
+    if __name__ == "__main__":
+        sys.exit(1)
+    raise AssertionError("%d checks failed" % failed)
 print("=== ALL TESTS PASSED ===")
-sys.exit(0)
+if __name__ == "__main__":
+    sys.exit(0)
+
+
+def test_reviewer_suite():
+    """pytest 入口。
+
+    断言在模块导入时已逐条执行，这里只把结果暴露成一个 pytest 用例，
+    避免 `pytest tests/` 报 "no tests ran"（看起来像没测过）。
+    """
+    bad = [n for n, ok in _results if not ok]
+    assert not bad, "失败用例：%s" % "；".join(bad)

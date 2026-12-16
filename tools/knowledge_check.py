@@ -100,7 +100,8 @@ NEXT_SKILLS = {
             "pwm-dim", "ws2812", "servo", "stepper", "serial-baud", "rtc-drift",
             "usb-clk", "battery", "modbus-silence", "flash-wear", "spi-time",
             "sensor-lsb", "fpga-i2c", "fpga-debounce", "fpga-cdc", "fpga-fifo",
-            "list", "demo",
+            "xtal-load", "ldo-thermal", "adc-sample", "rs485-term", "opamp-bw",
+            "ota-time", "clock", "list", "demo",
         )),
         "flags": frozenset((
             "--format", "--pclk", "--baud", "--os", "--freq", "--psc", "--arr",
@@ -114,7 +115,10 @@ NEXT_SKILLS = {
             "--microstep", "--rpm", "--module", "--days", "--mah", "--i",
             "--no-derate", "--page", "--cycles", "--pages", "--sck", "--raw", "--fsr",
             "--clk-div", "--rate", "--ms", "--stages", "--tx-bps", "--read-bps",
-            "--burst", "--depth",
+            "--burst", "--depth", "--cl", "--cstray", "--iout", "--ta", "--rthja",
+            "--rsrc", "--vcc", "--nodes", "--rterm", "--target-vab", "--gbw",
+            "--gain", "--size", "--page-kb", "--erase-ms", "--write-ms", "--chunk",
+            "--chip", "--xtal", "--usb", "--ioc", "--codegen", "--top", "--json",
         )),
     },
 }

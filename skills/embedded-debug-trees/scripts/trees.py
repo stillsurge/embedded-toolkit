@@ -21,7 +21,7 @@ import os
 import re
 import sys
 
-__version__ = "1.4.1"
+__version__ = "1.4.2"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.path.dirname(HERE), "assets", "trees.json")
@@ -97,11 +97,17 @@ def bigram_boost(text, raw, weight=0.5):
 
 
 def node_text(node):
+    evid = " ".join(
+        "%s %s %s %s" % (e.get("artifact", ""), e.get("expect", ""), e.get("how", ""), e.get("step", ""))
+        for e in node.get("evidence", []))
+    dec = node.get("decision") or {}
     return " ".join([
         node.get("id", ""), node.get("title", ""),
         node.get("symptom", ""), node.get("action", ""),
         node.get("verdict", ""), " ".join(node.get("fixes", [])),
         " ".join(node.get("keywords", [])),
+        evid, dec.get("if", ""), dec.get("then", ""),
+        (node.get("tool") or {}).get("skill", ""),
     ]).lower()
 
 
@@ -182,6 +188,10 @@ def cmd_search(args, out):
                 "action": node.get("action", ""),
                 "verdict": node.get("verdict", ""),
                 "fixes": node.get("fixes", []),
+                "evidence": node.get("evidence", []),
+                "decision": node.get("decision", {}),
+                "tool": node.get("tool", {}),
+                "confidence": "verified" if node.get("evidence") else "heuristic",
             })
         print(json.dumps({
             "tool": "embedded-debug-trees", "version": __version__,
@@ -195,10 +205,22 @@ def cmd_search(args, out):
         print("## %s" % chain)
         if node.get("symptom"):
             print("  症状：%s" % node["symptom"])
-        if node.get("action"):
+        if node.get("evidence"):
+            print("  取证步骤：")
+            for e in node["evidence"]:
+                print("    %d) %s：%s（%s）" % (
+                    e.get("step", 0), e.get("artifact", ""),
+                    e.get("expect", ""), e.get("how", "")))
+        elif node.get("action"):
             print("  证据动作：%s" % node["action"])
+        if node.get("decision"):
+            d = node["decision"]
+            print("  判定：若 %s → %s；否则 %s" % (d.get("if", "?"), d.get("then", "?"), d.get("else", "?")))
         if node.get("verdict"):
-            print("  判定：%s" % node["verdict"])
+            print("  结论：%s" % node["verdict"])
+        if node.get("tool"):
+            t = node["tool"]
+            print("  工具：%s（%s；%s）" % (t.get("skill", ""), t.get("command", ""), t.get("when", "")))
         for fix in node.get("fixes", []):
             print("  对策：%s" % fix)
         if node.get("refs"):
@@ -216,10 +238,24 @@ def _render(node, depth, lines):
     lines.append("%s- **%s** %s" % (pad, node["id"], node.get("title", "")))
     if node.get("symptom"):
         lines.append("%s  - 症状：%s" % (pad, node["symptom"]))
-    if node.get("action"):
+    if node.get("evidence"):
+        lines.append("%s  - 取证步骤：" % pad)
+        for e in node["evidence"]:
+            lines.append("%s    %d) %s：%s（%s）" % (
+                pad, e.get("step", 0), e.get("artifact", ""),
+                e.get("expect", ""), e.get("how", "")))
+    elif node.get("action"):
         lines.append("%s  - 证据动作：%s" % (pad, node["action"]))
+    if node.get("decision"):
+        d = node["decision"]
+        lines.append("%s  - 判定：若 %s → %s；否则 %s" % (
+            pad, d.get("if", "?"), d.get("then", "?"), d.get("else", "?")))
     if node.get("verdict"):
-        lines.append("%s  - 判定：%s" % (pad, node["verdict"]))
+        lines.append("%s  - 结论：%s" % (pad, node["verdict"]))
+    if node.get("tool"):
+        t = node["tool"]
+        lines.append("%s  - 工具：%s（%s；%s）" % (
+            pad, t.get("skill", ""), t.get("command", ""), t.get("when", "")))
     for fix in node.get("fixes", []):
         lines.append("%s  - 对策：%s" % (pad, fix))
     if node.get("refs"):
@@ -327,8 +363,23 @@ def cmd_demo(args, out):
     if failed:
         print("自检失败：检索未命中预期树：%s" % "；".join(failed))
         return 2
-    print("自检通过：知识库 %d 棵树 / %d 节点；%d 条检索探针全部命中。" % (
-        len(db["trees"]), n, len(probes)))
+    structured = 0
+    bad = []
+    for tree in db["trees"]:
+        for node in _iter_nodes(tree):
+            if not node.get("evidence"):
+                continue
+            structured += 1
+            if not node.get("decision") or not node.get("tool"):
+                bad.append(node.get("id", "?"))
+            for e in node["evidence"]:
+                if not all(k in e for k in ("step", "artifact", "expect", "how")):
+                    bad.append(node.get("id", "?") + ":evidence")
+    if bad:
+        print("自检失败：结构化节点字段不全：%s" % ", ".join(sorted(set(bad))))
+        return 2
+    print("自检通过：知识库 %d 棵树 / %d 节点；%d 条检索探针全部命中；%d 个节点已结构化（evidence/decision/tool）。" % (
+        len(db["trees"]), n, len(probes), structured))
     return 0
 
 

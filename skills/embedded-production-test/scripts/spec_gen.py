@@ -14,6 +14,7 @@
 import argparse
 import datetime
 import io
+import sys
 
 REC_FIELDS = """## 通用记录字段（每张测试记录必含）
 
@@ -99,6 +100,46 @@ TPL_REJECT = """## 不合格品处置
 批次不良率 >{batch_limit}% → 停线查批次性原因
 """
 
+# 形态增补项：只放测试项名称，不放判定数值——数值一律留空待填，
+# 避免把参考量级写成产线判定值（那等于替客户拍板）。测法与判据见
+# references/测试项增补矩阵.md，两边不重复存数值，改一处不会漂。
+FORMS = {
+    "wireless": ("带无线（BLE/WiFi/LoRa/2.4G）",
+                 ["发射功率", "接收灵敏度", "频偏", "天线一致性（装壳后复测）", "吞吐/丢包"]),
+    "battery":  ("带电池与充电",
+                 ["充电电流", "充电截止电压", "过放保护", "待机电流", "充电温升"]),
+    "motor":    ("带电机/执行器",
+                 ["空载电流", "堵转电流与保护时间", "转速偏差", "转向", "噪声"]),
+    "display":  ("带屏/触摸",
+                 ["坏点", "触摸九宫格逐点", "亮度均匀性", "颜色偏差"]),
+    "audio":    ("带音频",
+                 ["喇叭阻抗", "播放失真与异响", "麦克风灵敏度"]),
+    "comm":     ("带通信接口（USB/以太网/CAN/RS485）",
+                 ["USB 枚举", "以太网链路", "CAN 环回", "RS485 通信"]),
+}
+
+
+def render_forms(forms):
+    """按产品形态生成 L1+ 增补项节：判定值留空，来源栏强制填。"""
+    if not forms:
+        return ""
+    out = ["## L1+ 形态增补项（100%，判定值必须逐项填写）", "",
+           "> 通用九项覆盖不到这些；判定值按设计规格书/评审纪要/试产实测填，不抄别家。",
+           "> 测法与产线坑见 references/测试项增补矩阵.md。", ""]
+    n = 10
+    for idx, f in enumerate(forms, 1):
+        label, items = FORMS[f]
+        out += [f"### L1+{idx} {label}", "",
+                "| # | 测试项 | 操作 | 判定标准 | 判定值来源 |",
+                "|---|---|---|---|---|"]
+        for it in items:
+            out.append(f"| {n} | {it} | ________ | ________ | 待填 |")
+            n += 1
+        out.append("")
+    out += ["---", "", ""]
+    return "\n".join(out)
+
+
 
 def main():
     ap = argparse.ArgumentParser(description="产品出厂测试方案")
@@ -131,25 +172,64 @@ def main():
     ap.add_argument("--source", default="设计规格书", help="判定值来源")
     ap.add_argument("--profile", default="工程", choices=["产线", "工程"],
                     help="产线版=只含 L1/L2（发产线执行）；工程版=含全部四层 L1-L4")
+    ap.add_argument("--form", default="", metavar="LIST",
+                    help="按产品形态增补 L1 测试项，逗号分隔，可选 "
+                         + "/".join(sorted(FORMS))
+                         + "（如 --form wireless,battery；判定值留空待填）")
     ap.add_argument("-o", default="spec.md")
     a = ap.parse_args()
+    # 判定值自检：区间反了会把好板判死、坏板放行，这是出厂测试最致命的错，必须拒绝生成
+    errs = []
+    if a.i_min >= a.i_max:
+        errs.append("--i-min(%g) 必须小于 --i-max(%g)：电流判定区间反了" % (a.i_min, a.i_max))
+    if a.i_min < 0:
+        errs.append("--i-min 不能为负（%g）" % a.i_min)
+    if a.i_limit is not None and a.i_limit <= a.i_max:
+        errs.append("--i-limit(%g) 必须大于 --i-max(%g)，否则正常板会被限流" % (a.i_limit, a.i_max))
+    if a.low_temp >= a.high_temp:
+        errs.append("--low-temp(%g) 必须低于 --high-temp(%g)" % (a.low_temp, a.high_temp))
+    if a.temp_max <= a.low_temp or a.temp_max < 0:
+        errs.append("--temp-max(%g) 应高于低温下限且为正常工作温度" % a.temp_max)
+    if a.burn_hours <= 0:
+        errs.append("--burn-hours 必须 > 0")
+    if a.burn_volt <= 0 or a.burn_volt > 150:
+        errs.append("--burn-volt 应在 1–150（百分比）")
+    for name in ("drift", "retest_drift", "batch_limit"):
+        v = getattr(a, name, None)
+        if v is not None and not (0 < v <= 100):
+            errs.append("--%s 应在 (0,100] 百分比区间" % name.replace("_", "-"))
+    forms = [x.strip().lower() for x in (a.form or "").split(",") if x.strip()]
+    bad = [f for f in forms if f not in FORMS]
+    if bad:
+        errs.append("--form 未知形态: %s（可选 %s）" % (", ".join(bad), "/".join(sorted(FORMS))))
+    if errs:
+        print("参数自检未通过，未生成规范：", file=sys.stderr)
+        for e in errs:
+            print("  - " + e, file=sys.stderr)
+        return 2
     if a.i_limit is None:
         a.i_limit = round(a.i_max * 1.5, 2)
     a.profile_label = ("产线版（只含 L1/L2，发产线执行）" if a.profile == "产线"
                        else "工程版（含全部四层 L1-L4）")
     body = [TPL_HEAD.format(date=datetime.date.today().isoformat(), **vars(a)),
             REC_FIELDS.format(hw_ver=a.hw_ver, fw_ver=a.fw_ver), "\n---\n\n",
-            TPL_L1.format(**vars(a)), TPL_L2.format(**vars(a))]
+            TPL_L1.format(**vars(a))]
+    if forms:
+        body.append(render_forms(forms))
+    body.append(TPL_L2.format(**vars(a)))
     if a.profile == "工程":
         body += [TPL_L3.format(**vars(a)), TPL_L4.format(**vars(a))]
     body.append(TPL_REJECT.format(batch_limit=a.batch_limit))
     with io.open(a.o, "w", encoding="utf-8", newline="\n") as f:
         f.write("".join(body))
     print(f"规范已生成: {a.o}（{a.profile_label}）")
+    if forms:
+        print("形态增补项: " + "、".join(FORMS[f][0] for f in forms)
+              + " —— 判定值留空，未填不许发产线")
     print("判定值来源核对:", a.source, "——来源不明的不许填")
     print("归档命名建议: spec_{}_{}_{}.md（板名_硬件版本_日期，规范升版可追溯）".format(
         a.board, a.hw_ver, datetime.date.today().strftime("%Y%m%d")))
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

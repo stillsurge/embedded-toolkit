@@ -50,7 +50,31 @@
               ],
               "refs": [
                 "ARMv7-M Architecture Reference Manual (DDI 0403)"
-              ]
+              ],
+              "evidence": [
+                {
+                  "step": 1,
+                  "artifact": "CFSR.IACCVIOL",
+                  "expect": "指令访问违例是否置位",
+                  "how": "读 CFSR bit0"
+                },
+                {
+                  "step": 2,
+                  "artifact": "MMFAR",
+                  "expect": "违例地址是否有效",
+                  "how": "读 MMFAR 并对照 MPU/XN 区"
+                }
+              ],
+              "decision": {
+                "if": "IACCVIOL=1",
+                "then": "判定为执行了不可执行/MPU 禁止区",
+                "else": "查其他 CFSR 位"
+              },
+              "tool": {
+                "skill": "mcu-hardfault-live-verify",
+                "command": "读 CFSR/MMFAR",
+                "when": "有探针时"
+              }
             },
             {
               "id": "precise",
@@ -71,7 +95,31 @@
               ],
               "refs": [
                 "ARMv7-M Architecture Reference Manual (DDI 0403)"
-              ]
+              ],
+              "evidence": [
+                {
+                  "step": 1,
+                  "artifact": "CFSR.PRECISERR",
+                  "expect": "精确总线错误是否置位",
+                  "how": "读 CFSR bit1"
+                },
+                {
+                  "step": 2,
+                  "artifact": "BFAR",
+                  "expect": "出错地址是否有效",
+                  "how": "读 BFAR 并对照外设/内存映射"
+                }
+              ],
+              "decision": {
+                "if": "PRECISERR=1",
+                "then": "PC 可直接定位到出错指令",
+                "else": "转 IMPRECISERR"
+              },
+              "tool": {
+                "skill": "mcu-hardfault-live-verify",
+                "command": "读 CFSR/BFAR + 反汇编 PC",
+                "when": "有探针时"
+              }
             },
             {
               "id": "imprecise",
@@ -92,7 +140,31 @@
               "refs": [
                 "ARMv7-M Architecture Reference Manual (DDI 0403)"
               ],
-              "see": "dma/corrupt"
+              "see": "dma/corrupt",
+              "evidence": [
+                {
+                  "step": 1,
+                  "artifact": "CFSR.IMPRECISERR",
+                  "expect": "非精确总线错误是否置位",
+                  "how": "读 CFSR bit10"
+                },
+                {
+                  "step": 2,
+                  "artifact": "写缓冲",
+                  "expect": "是否开着写缓冲/未 DSB",
+                  "how": "查 SCB->ACTLR 与关键路径的 DSB/ISB"
+                }
+              ],
+              "decision": {
+                "if": "IMPRECISERR=1",
+                "then": "PC 不可信，需缩小写操作范围或关写缓冲",
+                "else": "转 PRECISERR"
+              },
+              "tool": {
+                "skill": "mcu-hardfault-live-verify",
+                "command": "关写缓冲复现 + 读 CFSR",
+                "when": "有探针时"
+              }
             },
             {
               "id": "undefinstr",
@@ -112,7 +184,31 @@
               ],
               "refs": [
                 "ARMv7-M Architecture Reference Manual (DDI 0403)"
-              ]
+              ],
+              "evidence": [
+                {
+                  "step": 1,
+                  "artifact": "CFSR.UNDEFINSTR",
+                  "expect": "未定义指令是否置位",
+                  "how": "读 CFSR bit16"
+                },
+                {
+                  "step": 2,
+                  "artifact": "指令/对齐/FPU",
+                  "expect": "是否跳飞、非对齐访问或未开 FPU",
+                  "how": "反汇编 PC，查 CPACR"
+                }
+              ],
+              "decision": {
+                "if": "UNDEFINSTR=1",
+                "then": "判定为非法指令/FPU 未使能",
+                "else": "转 NOCP 分支"
+              },
+              "tool": {
+                "skill": "mcu-hardfault-live-verify",
+                "command": "读 CFSR + 反汇编",
+                "when": "有探针时"
+              }
             },
             {
               "id": "stkerr",
@@ -132,10 +228,64 @@
               ],
               "refs": [
                 "FreeRTOS 官方文档（uxTaskGetStackHighWaterMark / 栈溢出检查）"
-              ]
+              ],
+              "evidence": [
+                {
+                  "step": 1,
+                  "artifact": "CFSR.STKERR/MSTKERR",
+                  "expect": "入栈/出栈错误是否置位",
+                  "how": "读 CFSR bit4/bit7"
+                },
+                {
+                  "step": 2,
+                  "artifact": "栈水位",
+                  "expect": "栈是否溢出到相邻内存",
+                  "how": "填充 0xA5 或跑 stack 估算"
+                }
+              ],
+              "decision": {
+                "if": "STKERR=1",
+                "then": "判定为栈溢出",
+                "else": "查其他 fault 位"
+              },
+              "tool": {
+                "skill": "embedded-firmware-size",
+                "command": "firmware_size.py stack --su build --ci build/fw.ci",
+                "when": "有 .su/.ci 时"
+              }
             }
           ],
-          "see": "boot/vtor"
+          "see": "boot/vtor",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "EXC_RETURN bit2",
+              "expect": "判断出错时用 PSP 还是 MSP",
+              "how": "读 EXC_RETURN，bit2=1 为 PSP"
+            },
+            {
+              "step": 2,
+              "artifact": "栈帧",
+              "expect": "取 PC/LR/xPSR/r0-r3",
+              "how": "按 MSP/PSP 定位 8 字栈帧"
+            },
+            {
+              "step": 3,
+              "artifact": "CFSR/HFSR/MMFAR/BFAR",
+              "expect": "定位 fault 类型与地址",
+              "how": "读 SCB 寄存器并逐位判读"
+            }
+          ],
+          "decision": {
+            "if": "CFSR 非 0",
+            "then": "按置位分支继续定位",
+            "else": "查 LOCKUP/软件触发/调试器状态"
+          },
+          "tool": {
+            "skill": "mcu-hardfault-live-verify",
+            "command": "hardfault 取证脚本",
+            "when": "有探针/J-Link 时"
+          }
         },
         {
           "id": "snapshot",
@@ -149,7 +299,31 @@
             "快照",
             "snapshot",
             "backup ram"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "复现条件",
+              "expect": "电压/温度/负载/时序是否相关",
+              "how": "记录故障前后日志与环境"
+            },
+            {
+              "step": 2,
+              "artifact": "现场快照",
+              "expect": "CFSR/栈帧/外设寄存器是否保存",
+              "how": "fault handler 落盘或 RTT 输出"
+            }
+          ],
+          "decision": {
+            "if": "可稳定复现",
+            "then": "用断点/单步缩小范围",
+            "else": "用 DWT/ITM/循环缓冲抓偶发"
+          },
+          "tool": {
+            "skill": "jlink",
+            "command": "RTT/断点/寄存器快照",
+            "when": "有 J-Link 时"
+          }
         },
         {
           "id": "nocep-fpu",
@@ -174,7 +348,31 @@
             "CMSIS Core (SCB->CPACR/FPU 使能)",
             "ARMv7-M Architecture Reference Manual (DDI 0403)"
           ],
-          "see": "rtos/nvic-map"
+          "see": "rtos/nvic-map",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "CFSR.NOCP",
+              "expect": "协处理器未使能是否置位",
+              "how": "读 CFSR bit19"
+            },
+            {
+              "step": 2,
+              "artifact": "CPACR",
+              "expect": "CP10/CP11 是否使能",
+              "how": "读 SCB->CPACR"
+            }
+          ],
+          "decision": {
+            "if": "NOCP=1 且 CPACR 未开",
+            "then": "判定为 FPU 没使能就执行浮点",
+            "else": "查是否进了浮点中断但未保存上下文"
+          },
+          "tool": {
+            "skill": "mcu-hardfault-live-verify",
+            "command": "读 CFSR/CPACR",
+            "when": "有探针时"
+          }
         },
         {
           "id": "lockup",
@@ -197,7 +395,31 @@
           "refs": [
             "ARMv7-M Architecture Reference Manual (DDI 0403)"
           ],
-          "see": "boot/reset-source"
+          "see": "boot/reset-source",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "DHCSR.S_LOCKUP",
+              "expect": "内核是否处于 LOCKUP",
+              "how": "调试器读 DHCSR"
+            },
+            {
+              "step": 2,
+              "artifact": "fault handler",
+              "expect": "fault handler 内是否再次 fault",
+              "how": "查 HardFault_Handler 是否调用了不安全函数"
+            }
+          ],
+          "decision": {
+            "if": "S_LOCKUP=1",
+            "then": "判定为 fault 处理器里又 fault",
+            "else": "转普通 HardFault 流程"
+          },
+          "tool": {
+            "skill": "mcu-hardfault-live-verify",
+            "command": "读 DHCSR + 检查 handler",
+            "when": "有探针时"
+          }
         }
       ]
     },
@@ -210,7 +432,10 @@
         "SPI 的 CPOL/CPHA 与从机手册不符",
         "波特率/分频计算错误（误差>2%）",
         "DMA 缓冲区不可达或 NDTR/标志位处理顺序错",
-        "跨设备互联的物理层问题（共地缺失/TX-RX 接反/电平不匹配，跨板串口或 485 时先查）"
+        "跨设备互联的物理层问题（共地缺失/TX-RX 接反/电平不匹配，跨板串口或 485 时先查）",
+        "I2C 从机把 SDA 拉死（主控复位但从机没复位）",
+        "SPI 片选未真正生效（硬件 NSS 配成输入）或 MISO 悬空被上拉",
+        "UART 波特率误差 >2% 或用了未校准的 HSI"
       ],
       "children": [
         {
@@ -237,7 +462,31 @@
             "不通",
             "收不到"
           ],
-          "see": "boot/clock-stuck"
+          "see": "boot/clock-stuck",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "外设 CR1/CR2/BRR",
+              "expect": "使能位、波特率/时钟相位是否符合预期",
+              "how": "读寄存器并与手册对照"
+            },
+            {
+              "step": 2,
+              "artifact": "GPIO AF / RCC",
+              "expect": "复用功能与时钟是否开",
+              "how": "读 GPIOx_AFR 与 RCC 使能位"
+            }
+          ],
+          "decision": {
+            "if": "配置回读与预期不符",
+            "then": "先修配置，别急着上仪器",
+            "else": "进第二层时序"
+          },
+          "tool": {
+            "skill": "embedded-register-verify",
+            "command": "verify.py --dir .",
+            "when": "有源码时"
+          }
         },
         {
           "id": "layer2-timing",
@@ -262,7 +511,31 @@
             "超时"
           ],
           "next": "embedded-timing-calc uart --pclk <PCLK_Hz> --baud <baud_bps>",
-          "see": "pwr/stop-clock"
+          "see": "pwr/stop-clock",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "SCL/SCK 波形",
+              "expect": "频率、占空比、边沿是否合规",
+              "how": "逻辑分析仪/示波器抓波形"
+            },
+            {
+              "step": 2,
+              "artifact": "采样点",
+              "expect": "CPOL/CPHA 与从机是否一致",
+              "how": "对照从机手册的 SPI 模式"
+            }
+          ],
+          "decision": {
+            "if": "波形有但采样点/相位不对",
+            "then": "判定为时序问题",
+            "else": "进第三层数据流"
+          },
+          "tool": {
+            "skill": "embedded-waveform-decode",
+            "command": "waveform.py --protocol spi --cpol 0 --cpha 0",
+            "when": "有波形导出时"
+          }
         },
         {
           "id": "layer3-dataflow",
@@ -283,7 +556,31 @@
             "缓存",
             "丢字节"
           ],
-          "see": "dma/not-start"
+          "see": "dma/not-start",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "收发计数",
+              "expect": "发送/接收字节数是否匹配",
+              "how": "在收发路径打点或读 DMA NDTR"
+            },
+            {
+              "step": 2,
+              "artifact": "缓冲/队列",
+              "expect": "环形缓冲是否溢出、是否被覆盖",
+              "how": "查 head/tail 与溢出标志"
+            }
+          ],
+          "decision": {
+            "if": "物理层通但数据错位/丢失",
+            "then": "判定为数据流问题",
+            "else": "回第一层复查配置"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --dma",
+            "when": "有源码时"
+          }
         },
         {
           "id": "half-duplex",
@@ -304,7 +601,178 @@
             "丢字节",
             "uart"
           ],
-          "see": "can/can-phy"
+          "see": "can/can-phy",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "DE/RE 时序",
+              "expect": "方向切换是否早于最后一位",
+              "how": "逻辑分析仪同时抓 DE 与 TX"
+            },
+            {
+              "step": 2,
+              "artifact": "最后字节",
+              "expect": "末字节是否被截断",
+              "how": "对比发送缓冲与对端接收"
+            }
+          ],
+          "decision": {
+            "if": "DE 在最后一位前拉低",
+            "then": "判定为方向切换过早",
+            "else": "查从机回包窗口"
+          },
+          "tool": {
+            "skill": "embedded-waveform-decode",
+            "command": "waveform.py --protocol uart --channels DE,TX",
+            "when": "有波形导出时"
+          }
+        },
+        {
+          "id": "i2c-bus-stuck",
+          "title": "I2C 总线被拉死（SDA/SCL 恒低）",
+          "symptom": "所有 I2C 器件都读不到，SDA 或 SCL 静态测是 0V；断电重上电又能通信一会儿",
+          "action": "断电测 SDA/SCL 对 VCC 电阻（应各约 2-10k 上拉）；不断电量 SDA/SCL 静态电平，恒低即被某个从机拉死",
+          "verdict": "静态电平恒低=总线死锁，不是配置问题；先解救再看是谁拉的",
+          "fixes": [
+            "解救：把 SCL 当普通 GPIO 手动打 9 个时钟脉冲，再从机 NACK 后发 STOP，总线即可释放",
+            "复位源：给所有 I2C 从机断电重启一次（有些器件只有掉电才能退出异常态）",
+            "根治：上电时序里加总线自检（读 SDA 是否为高），异常就走 9 脉冲解救",
+            "易踩：主控复位而从机没复位时，从机可能停在输出低电平的半途，主控单方面复位救不回来"
+          ],
+          "keywords": [
+            "i2c",
+            "sda",
+            "scl",
+            "拉死",
+            "总线锁",
+            "9脉冲",
+            "恒低",
+            "无响应"
+          ],
+          "next": "embedded-register-verify check <初始化代码>",
+          "see": "comm/layer1-config",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "SDA/SCL 静态电平",
+              "expect": "是否被某器件恒拉低",
+              "how": "断电/逐个断开从机测电平"
+            },
+            {
+              "step": 2,
+              "artifact": "上拉与复位",
+              "expect": "上拉是否够、从机是否需复位",
+              "how": "查上拉电阻与从机复位脚"
+            }
+          ],
+          "decision": {
+            "if": "SCL 恒低且从机不放",
+            "then": "判定为总线死锁/时钟拉伸",
+            "else": "查上拉与总线电容"
+          },
+          "tool": {
+            "skill": "embedded-waveform-decode",
+            "command": "waveform.py --protocol i2c",
+            "when": "有波形导出时"
+          }
+        },
+        {
+          "id": "spi-read-ff",
+          "title": "SPI 读回全 0xFF 或全 0x00",
+          "symptom": "SPI 发命令有回读，但数据恒为 0xFF（或 0x00），换器件也一样",
+          "action": "先看 MISO：拆下从机测主控 MISO 是否有上拉；再抓 CS 波形确认选中窗口覆盖了时钟",
+          "verdict": "全 0xFF=MISO 被上拉且从机没驱动（没选中/没供电/模式错）；全 0x00=MISO 被下拉或从机输出 0",
+          "fixes": [
+            "全 0xFF 三查：CS 是否真的拉低（片选接错脚/被别的外设占用）、从机是否供电、CPOL/CPHA 是否让从机在错误边沿采样",
+            "全 0x00 二查：MISO 是否被外部下拉、从机是否处于复位态（RESET 脚悬空）",
+            "CS 时序：多数器件要求 CS 拉低后才接受时钟，且整个帧内保持低；用 GPIO 软件片选比硬件 NSS 好排查",
+            "易踩：硬件 NSS 模式下若配置成输入，片选永远不生效，波形上看着有 CLK 但器件根本没被选中"
+          ],
+          "keywords": [
+            "spi",
+            "0xff",
+            "0x00",
+            "miso",
+            "cs",
+            "片选",
+            "读不到",
+            "全f"
+          ],
+          "next": "embedded-peripheral-pitfalls show spi",
+          "see": "comm/layer2-timing",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "MISO 电平",
+              "expect": "空闲时是高还是浮空",
+              "how": "示波器/逻辑分析仪看 MISO"
+            },
+            {
+              "step": 2,
+              "artifact": "CS/供电",
+              "expect": "片选是否真正拉低、从机是否上电",
+              "how": "查 CS 波形与从机 VCC"
+            }
+          ],
+          "decision": {
+            "if": "MISO 恒高/浮空",
+            "then": "判定为从机未驱动或未上电",
+            "else": "查 CPOL/CPHA 与位宽"
+          },
+          "tool": {
+            "skill": "embedded-waveform-decode",
+            "command": "waveform.py --protocol spi",
+            "when": "有波形导出时"
+          }
+        },
+        {
+          "id": "uart-garble",
+          "title": "UART 乱码（收得到但全是乱字符）",
+          "symptom": "能收到字节但内容乱、偶尔对几个字符；或换个波特率就正常",
+          "action": "先确认双方波特率一致（用 timing-calc uart 算 BRR 与误差），再示波器量一位宽度反推实际波特率",
+          "verdict": "波特率误差>2% 或时钟源精度不够=乱码主因；误差正常则查电平与接线",
+          "fixes": [
+            "时钟源：HSI 常温 ±1% 且随温度漂，长帧必乱；要用 HSE 或校准后的 HSI48",
+            "计算：用 timing-calc uart 核对 BRR 定点值，F1/F4 的 oversampling 8/16 别混",
+            "电平：TTL 直连 3.3V↔5V 需确认耐受；RS232 电平接 TTL 口会烧且必然乱",
+            "接线：TX/RX 要交叉；共地缺失时能收到但误码率高，表现为「偶尔乱一下」",
+            "易踩：USB 转串口模块的波特率晶振本身偏差大，换一个模块就好了，别死磕代码"
+          ],
+          "keywords": [
+            "uart",
+            "乱码",
+            "串口",
+            "波特率",
+            "误差",
+            "收错",
+            "乱字符"
+          ],
+          "next": "embedded-timing-calc uart --pclk <PCLK_Hz> --baud <baud_bps>",
+          "see": "comm/layer2-timing",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "实测波特率",
+              "expect": "与配置值误差是否 >2%",
+              "how": "逻辑分析仪测位宽或用 timing-calc 反算"
+            },
+            {
+              "step": 2,
+              "artifact": "停止位/地线",
+              "expect": "停止位、校验、共地是否正确",
+              "how": "查波形与接线"
+            }
+          ],
+          "decision": {
+            "if": "波特率误差 >2%",
+            "then": "判定为时钟/分频问题",
+            "else": "查停止位、校验与共地"
+          },
+          "tool": {
+            "skill": "embedded-timing-calc",
+            "command": "timing.py uart --pclk ... --baud ...",
+            "when": "有主频/波特率时"
+          }
         }
       ]
     },
@@ -342,7 +810,31 @@
             "circular",
             "循环",
             "重启"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "DMA_SxCR",
+              "expect": "CIRC=0 时一轮结束即停",
+              "how": "读寄存器或用调试器看 SxCR.CIRC"
+            },
+            {
+              "step": 2,
+              "artifact": "DMA_SxNDTR",
+              "expect": "传输结束后 NDTR 是否为 0/是否重装",
+              "how": "读 NDTR 并在两次传输间对比"
+            }
+          ],
+          "decision": {
+            "if": "CIRC=0 且传完未重启",
+            "then": "判定为模式/重启问题",
+            "else": "转 DMA-CONFLICT：查流/通道是否被占用"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --dma",
+            "when": "有工程源码时先跑静态检查"
+          }
         },
         {
           "id": "misaligned",
@@ -363,7 +855,31 @@
             "通道",
             "映射"
           ],
-          "see": "hardfault/precise"
+          "see": "hardfault/precise",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "DMA_SxCR",
+              "expect": "PSIZE 与 MSIZE 应与外设寄存器宽度一致",
+              "how": "读 SxCR.PSIZE/MSIZE"
+            },
+            {
+              "step": 2,
+              "artifact": "DMA 请求映射表",
+              "expect": "流/通道与外设请求号匹配",
+              "how": "查 RM 的 DMA request mapping 表"
+            }
+          ],
+          "decision": {
+            "if": "PSIZE != MSIZE 或宽度与外设不符",
+            "then": "判定为宽度/通道映射问题",
+            "else": "转 DMA-CONFLICT 查通道占用"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --dma",
+            "when": "有工程源码时"
+          }
         },
         {
           "id": "corrupt",
@@ -384,7 +900,31 @@
             "覆盖",
             "cache"
           ],
-          "see": "hardfault/imprecise"
+          "see": "hardfault/imprecise",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "缓冲区所有权",
+              "expect": "主程序与 DMA 是否同时读写同一缓冲",
+              "how": "查 ping-pong/双缓冲与 HT/TC 回调"
+            },
+            {
+              "step": 2,
+              "artifact": "ISR 执行时间",
+              "expect": "ISR 是否长于半个传输周期",
+              "how": "翻转 GPIO 或读 DWT->CYCCNT 测 ISR 时长"
+            }
+          ],
+          "decision": {
+            "if": "无 ping-pong 且 ISR 超过半传输周期",
+            "then": "判定为并发/时效问题",
+            "else": "转 DMA-CACHE 查一致性"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --nvic --dma",
+            "when": "有工程源码时"
+          }
         },
         {
           "id": "cache",
@@ -409,7 +949,31 @@
           ],
           "refs": [
             "STM32 参考手册（如 RM0433，Cache 一致性）"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "SCB->CCR.DC",
+              "expect": "D-Cache 是否使能",
+              "how": "上板读 CCR 或查 SCB_EnableDCache 调用"
+            },
+            {
+              "step": 2,
+              "artifact": "缓冲区地址/MPU",
+              "expect": "是否 32 字节对齐且在非 Cache 区",
+              "how": "查链接脚本、MPU 配置与缓冲地址"
+            }
+          ],
+          "decision": {
+            "if": "DC=1 且未见 Clean/Invalidate",
+            "then": "判定为 Cache 一致性问题",
+            "else": "转 DMA-ALIGN：先确认宽度"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --dma",
+            "when": "有工程源码时；结论标需实测"
+          }
         },
         {
           "id": "not-start",
@@ -429,7 +993,37 @@
             "请求",
             "en"
           ],
-          "see": "comm/layer3-dataflow"
+          "see": "comm/layer3-dataflow",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "USARTx_CR3",
+              "expect": "DMAR/DMAT 请求位是否使能",
+              "how": "读 CR3 或用调试器看外设寄存器"
+            },
+            {
+              "step": 2,
+              "artifact": "RCC->AHB1ENR",
+              "expect": "DMA 控制器时钟是否使能",
+              "how": "读 RCC 使能位"
+            },
+            {
+              "step": 3,
+              "artifact": "DMA_SxCR.EN",
+              "expect": "流使能位是否置 1",
+              "how": "读 SxCR.EN"
+            }
+          ],
+          "decision": {
+            "if": "外设请求位=0 或 DMA 时钟未开",
+            "then": "判定为请求链没打通",
+            "else": "转 DMAMUX：查请求映射"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --dma",
+            "when": "有工程源码时"
+          }
         },
         {
           "id": "dmamux",
@@ -453,7 +1047,31 @@
           ],
           "refs": [
             "STM32 参考手册（如 RM0440，DMA 章节）"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "DMAMUX_CxCR.DMAREQ_ID",
+              "expect": "请求号是否与外设匹配",
+              "how": "查 RM 的 DMAMUX 请求表并读寄存器"
+            },
+            {
+              "step": 2,
+              "artifact": "MUX 通道 ↔ DMA 通道",
+              "expect": "映射关系是否按本系列手册",
+              "how": "查 G4/H7/L4+ 的 DMAMUX 章节"
+            }
+          ],
+          "decision": {
+            "if": "DMAREQ_ID 与外设不符",
+            "then": "判定为请求映射/复用问题",
+            "else": "转 DMA-CONFLICT 查通道占用"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --dma --chip {chip}",
+            "when": "有工程源码时"
+          }
         }
       ]
     },
@@ -492,7 +1110,31 @@
           "refs": [
             "FreeRTOS 官方文档（uxTaskGetStackHighWaterMark / 栈溢出检查）"
           ],
-          "see": "hardfault/stkerr"
+          "see": "hardfault/stkerr",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "pxReadyTasksLists / uxCurrentNumberOfTasks",
+              "expect": "任务已创建且处于就绪或运行",
+              "how": "调试器看 uxTaskGetNumberOfTasks 与就绪队列，或打开 trace"
+            },
+            {
+              "step": 2,
+              "artifact": "vTaskStartScheduler",
+              "expect": "调度器已启动且未卡在启动失败路径",
+              "how": "确认 main 调用了 vTaskStartScheduler，并检查 configMINIMAL_STACK_SIZE 与堆"
+            }
+          ],
+          "decision": {
+            "if": "任务未创建，或调度器未启动，或任务创建后立即被挂起且无人恢复",
+            "then": "判定为任务未进入可运行集",
+            "else": "转 nvic-map / tick-dead：查优先级与 SysTick"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --nvic --freertos",
+            "when": "有工程源码时先静态核对 NVIC/SysTick 是否破坏调度"
+          }
         },
         {
           "id": "deadlock",
@@ -516,7 +1158,31 @@
           ],
           "refs": [
             "FreeRTOS 官方文档（FromISR API 语义）"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "任务状态 / 持有的 mutex 与队列",
+              "expect": "不存在 A 等 B、B 等 A 的循环等待",
+              "how": "看 uxTaskGetSystemState 或 trace 里阻塞的队列/互斥量句柄"
+            },
+            {
+              "step": 2,
+              "artifact": "ISR 与任务对同一锁的拿法",
+              "expect": "ISR 只用 FromISR API，且不在 ISR 里拿普通 mutex",
+              "how": "查源码中 xSemaphoreTake 是否出现在 *_IRQHandler"
+            }
+          ],
+          "decision": {
+            "if": "两个以上任务/ISR 循环等待同一组锁或队列",
+            "then": "判定为死锁",
+            "else": "转 prio-invert：查是否低优先级长时间占锁"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --nvic --freertos",
+            "when": "先排除 ISR 里误用非 FromISR API / 优先级过高"
+          }
         },
         {
           "id": "prio-invert",
@@ -538,7 +1204,31 @@
           ],
           "refs": [
             "FreeRTOS 官方文档（互斥量优先级继承）"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "mutex 类型与优先级继承",
+              "expect": "共享资源用带优先级继承的 mutex，而不是 binary semaphore",
+              "how": "查 xSemaphoreCreateMutex 对比 xSemaphoreCreateBinary"
+            },
+            {
+              "step": 2,
+              "artifact": "低优先级任务占锁时长",
+              "expect": "低优先级持锁时高优先级不应长时间就绪却不运行",
+              "how": "trace 看高优先级任务 Ready 但低优先级 Running 且持锁"
+            }
+          ],
+          "decision": {
+            "if": "高优先级任务等锁，而持锁的低优先级被中等优先级抢占且该锁无优先级继承",
+            "then": "判定为优先级反转",
+            "else": "转 deadlock 或 tick-dead"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --nvic --freertos",
+            "when": "同时核对中断优先级是否让内核临界区被打断，加重反转症状"
+          }
         },
         {
           "id": "nvic-map",
@@ -561,7 +1251,31 @@
           ],
           "refs": [
             "FreeRTOS 官方文档（configMAX_SYSCALL_INTERRUPT_PRIORITY / 中断安全 API）"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "FreeRTOSConfig.h",
+              "expect": "能读到 configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY / configPRIO_BITS",
+              "how": "打开配置头文件，记录 library 口径的阈值"
+            },
+            {
+              "step": 2,
+              "artifact": "NVIC_SetPriority / HAL_NVIC_SetPriority",
+              "expect": "调用 FromISR 的 ISR 优先级数值 >= max syscall；SysTick/PendSV/SVC 为最低优先级",
+              "how": "跑 reviewer --nvic --freertos，或对照启动文件与端口层"
+            }
+          ],
+          "decision": {
+            "if": "FromISR 所在 ISR 优先级数值 < configLIBRARY_MAX_SYSCALL，或 SysTick/PendSV 不是最低优先级",
+            "then": "判定为优先级映射错误（Cortex-M 数值越大优先级越低）",
+            "else": "转 tick-dead：查时基是否在走"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --nvic --freertos",
+            "when": "有工程源码时必跑；命中 NVIC-RTOS-001/002 即本节点"
+          }
         },
         {
           "id": "tick-dead",
@@ -585,7 +1299,31 @@
           "refs": [
             "ARMv7-M Architecture Reference Manual (DDI 0403)"
           ],
-          "see": "pwr/stop-clock"
+          "see": "pwr/stop-clock",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "SysTick / xTickCount",
+              "expect": "tick 计数持续增加",
+              "how": "调试器两次读取 xTickCount 或 SysTick VAL，确认时基在走"
+            },
+            {
+              "step": 2,
+              "artifact": "SysTick 优先级与临界区",
+              "expect": "应用没有把 SysTick 改到过高优先级，进出临界区成对",
+              "how": "查 HAL_NVIC_SetPriority(SysTick_IRQn) 与 taskENTER_CRITICAL 配对"
+            }
+          ],
+          "decision": {
+            "if": "xTickCount 不增加，或 SysTick 被改优先级/屏蔽导致 vTaskDelay 永不返回",
+            "then": "判定为时基没跑或被屏蔽",
+            "else": "转 nvic-map 或 pwr/stop-clock"
+          },
+          "tool": {
+            "skill": "embedded-code-reviewer",
+            "command": "reviewer.py --dir . --nvic --freertos",
+            "when": "源码里若应用重设了 SysTick 优先级，静态规则可先命中"
+          }
         }
       ]
     },
@@ -621,7 +1359,31 @@
           ],
           "refs": [
             "STM32 参考手册（如 RM0440，时钟/复位控制 RCC 章节）"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "SystemInit / HAL_RCC_OscConfig 等待循环",
+              "expect": "卡在 HSE 就绪或 PLL 锁定，而不是已在 main 业务里",
+              "how": "断点或 PC 采样，看是停在 HSE/PLL 标志等待还是后续代码"
+            },
+            {
+              "step": 2,
+              "artifact": "HSE 晶振与 PLL 倍频/VOS",
+              "expect": "晶振在手册允许范围，目标主频不超过该电压档上限",
+              "how": "核对晶振焊接与负载电容；用时钟求解器验 PLL 与 Flash 等待是否可解"
+            }
+          ],
+          "decision": {
+            "if": "切到 HSI 后能跑起来，或 HSE 就绪标志一直等不到",
+            "then": "判定为晶振/HSE 通路或 PLL/VOS 配置问题",
+            "else": "转 reset-source / vtor：排除复位循环与跳转后异常"
+          },
+          "tool": {
+            "skill": "embedded-timing-calc",
+            "command": "timing.py clock --chip STM32F407 --xtal 8000000 --target 168000000",
+            "when": "怀疑 PLL/分频/Flash 等待或 VOS 档位时，按实际芯片与晶振替换参数；F429 到 180 MHz 还要核对过驱"
+          }
         },
         {
           "id": "vtor",
@@ -645,7 +1407,31 @@
           "refs": [
             "ARMv7-M Architecture Reference Manual (DDI 0403)"
           ],
-          "see": "hardfault/iaccvio"
+          "see": "hardfault/iaccvio",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "SCB->VTOR 与 App 向量表",
+              "expect": "跳转后 VTOR 指向 App 向量表，表首为栈顶、第二项为 Reset_Handler",
+              "how": "在 App 入口读 SCB->VTOR；对照链接脚本与向量表内容"
+            },
+            {
+              "step": 2,
+              "artifact": "跳转前的中断与 MSP",
+              "expect": "跳转前关中断，并加载 App 栈顶到 MSP",
+              "how": "核对 Bootloader 跳转代码是否 __set_MSP(app_sp) 后再跳 Reset_Handler"
+            }
+          ],
+          "decision": {
+            "if": "Bootloader 正常，跳入 App 后 HardFault 或不跑，且 VTOR/栈顶未重定位",
+            "then": "判定为向量表或栈指针未切到 App",
+            "else": "转 hardfault/get-frame 或 swd-locked"
+          },
+          "tool": {
+            "skill": "embedded-register-lookup",
+            "command": "lookup.py lookup SCB.VTOR --chip STM32F407",
+            "when": "需要核对该系列 VTOR 地址与复位值时；实际工程还要对照链接脚本"
+          }
         },
         {
           "id": "reset-source",
@@ -669,7 +1455,31 @@
           "refs": [
             "STM32 参考手册（如 RM0440，时钟/复位控制 RCC 章节）"
           ],
-          "see": "pwr/wakeup-src"
+          "see": "pwr/wakeup-src",
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "RCC->CSR 复位标志",
+              "expect": "能分清 IWDG/WWDG/软复位/上电/引脚复位，读完再清 RMVF",
+              "how": "上电后尽早读 RCC_CSR 的 *RSTF 位，用 decode 对照位域，避免被启动代码清掉"
+            },
+            {
+              "step": 2,
+              "artifact": "喂狗路径或 NRST 波形",
+              "expect": "若是看门狗复位则能指出哪个任务没喂到；若是引脚复位则 NRST 有毛刺或被拉低",
+              "how": "IWDG/WWDG 查喂狗任务与卡住点；引脚复位用示波器看 NRST"
+            }
+          ],
+          "decision": {
+            "if": "CSR 显示独立/窗口看门狗复位，或 NRST 有异常低脉冲",
+            "then": "判定为看门狗循环或复位脚/电源问题",
+            "else": "转 clock-stuck / boot-pins"
+          },
+          "tool": {
+            "skill": "embedded-register-lookup",
+            "command": "lookup.py fields RCC.CSR --chip STM32F407",
+            "when": "先查该系列复位标志位域；读到具体值后再用 lookup.py decode RCC.CSR <value>"
+          }
         },
         {
           "id": "boot-pins",
@@ -687,7 +1497,31 @@
             "boot1",
             "系统bootloader",
             "不跑"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "BOOT0/BOOT1 电平",
+              "expect": "从用户 Flash 启动时 BOOT0 为低（或该系列等价的启动配置）",
+              "how": "万用表量 BOOT0 在复位释放时的电平，并核对外围上拉/跳线"
+            },
+            {
+              "step": 2,
+              "artifact": "当前执行区（DBGMCU 或 PC）",
+              "expect": "CPU 在用户 Flash 而不是系统 Bootloader 区",
+              "how": "能连 SWD 时看 PC/映射区；结合芯片启动模式表判断"
+            }
+          ],
+          "decision": {
+            "if": "App 不跑但 SWD 能连，且 BOOT 脚使芯片走进系统存储器启动",
+            "then": "判定为启动模式脚配置错误",
+            "else": "转 swd-locked 或 vtor"
+          },
+          "tool": {
+            "skill": "embedded-wiring-diagnosis",
+            "command": "见 references/swd-jtag.md（本技能无独立 CLI，按该参考核对立项与启动脚）",
+            "when": "怀疑 BOOT 脚或启动模式外围电路时"
+          }
         },
         {
           "id": "swd-locked",
@@ -711,7 +1545,31 @@
           ],
           "refs": [
             "STM32 参考手册（如 RM0440，低功耗章节）"
-          ]
+          ],
+          "evidence": [
+            {
+              "step": 1,
+              "artifact": "PA13/PA14（SWDIO/SWCLK）复用",
+              "expect": "初始化后仍保持 SWD 复用，而不是被改成普通 GPIO",
+              "how": "查 GPIO 初始化与 Cube 引脚图；对比复位后与运行中能否连接"
+            },
+            {
+              "step": 2,
+              "artifact": "低功耗调试保持与 Connect under Reset",
+              "expect": "STOP/STANDBY 下调试口未断，或用复位时连接能挂上",
+              "how": "试 Connect under Reset；查 DBGMCU 的 DBG_STOP/DBG_STANDBY"
+            }
+          ],
+          "decision": {
+            "if": "上电电流正常、SWD 偶尔能连或一跑初始化就掉线",
+            "then": "判定为调试口被软件改走或低功耗断连",
+            "else": "转 boot-pins / reset-source"
+          },
+          "tool": {
+            "skill": "embedded-wiring-diagnosis",
+            "command": "见 references/swd-jtag.md（本技能无独立 CLI，按该参考核对 SWD 引脚与复位连接）",
+            "when": "SWD 连不上或一进初始化就掉线时"
+          }
         }
       ]
     },
@@ -899,7 +1757,9 @@
         "唤醒后系统时钟没重配（外设全乱了：乱码/定时不准）",
         "唤醒源没配对或唤醒标志没清（睡死叫不醒）",
         "有中断标志没清干净——刚进停机立刻被唤醒，量不到低电流",
-        "调试器连接改变低功耗行为（DBGMCU）"
+        "调试器连接改变低功耗行为（DBGMCU）",
+        "Standby 唤醒等同复位，IO 与外设全部回默认态",
+        "未用外设时钟未关 / GPIO 浮空 / 调试口与外部器件静态电流"
       ],
       "children": [
         {
@@ -995,6 +1855,54 @@
             "STM32 参考手册（如 RM0440，低功耗章节）"
           ],
           "see": "boot/swd-locked"
+        },
+        {
+          "id": "wakeup-gpio",
+          "title": "唤醒后 IO 状态不对（外设误动作）",
+          "symptom": "休眠时继电器/电机自己动一下；唤醒后 GPIO 电平与睡前不一致",
+          "action": "确认进的是哪种低功耗：Stop 模式 GPIO 保持，Standby 模式全部复位为模拟态",
+          "verdict": "Standby 唤醒后 IO 回默认态=设计问题，不是 bug；需在唤醒后立即重配",
+          "fixes": [
+            "Standby 唤醒等同复位：所有 GPIO/外设都要重初始化，别假设还是睡前状态",
+            "休眠前把功率器件的控制脚拉到安全电平，并确认该电平在休眠期间被保持（外部下拉）",
+            "关键输出加硬件下拉/上拉，防止 MCU 处于复位或高阻时被外部干扰误触发",
+            "易踩：Stop 模式唤醒后 GPIO 保持，但复用功能可能失效，需重新配置 AF"
+          ],
+          "keywords": [
+            "低功耗",
+            "唤醒",
+            "gpio",
+            "standby",
+            "stop",
+            "误动作",
+            "继电器"
+          ],
+          "see": "pwr/wakeup-src"
+        },
+        {
+          "id": "current-high",
+          "title": "进了低功耗但电流降不下来",
+          "symptom": "代码已执行 WFI/停机，整板电流仍是 mA 级而非 µA 级",
+          "action": "先量整板电流，再逐个关外设时钟（RCC 对应位）看哪个掉了电流",
+          "verdict": "电流阶梯下降=有外设没关；完全不降=根本没进低功耗模式",
+          "fixes": [
+            "未用外设时钟全关：GPIO 全配模拟态（浮空输入会因外部电平来回翻转耗电）",
+            "调试口：SWD 引脚在低功耗下仍耗电，量电流时断开调试器或用 DBGMCU 关闭",
+            "外部器件才是大头：稳压器静态电流、上拉电阻、LED、传感器待机电流，逐个断开来量",
+            "易踩：LDO 自身静态电流就有几十 µA，用 µA 级目标时选低 Iq 型号",
+            "易踩：飞线/杜邦线漏电、板面助焊剂残留受潮，都会让 µA 目标测不出来"
+          ],
+          "keywords": [
+            "低功耗",
+            "电流",
+            "功耗",
+            "ua",
+            "待机",
+            "漏电",
+            "降不下来"
+          ],
+          "next": "embedded-timing-calc battery --mah <容量mAh> --i <平均电流mA>",
+          "see": "pwr/sleep-not-enter"
         }
       ]
     },
@@ -1093,7 +2001,7 @@
             "USB 2.0 规范（枚举流程）",
             "STM32 参考手册（如 RM0440，USB 章节）"
           ],
-          "see": "usb-clock"
+          "see": "usb/usb-clock"
         },
         {
           "id": "usb-buffer",

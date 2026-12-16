@@ -1,14 +1,18 @@
 ---
-name: embedded-register-verify
-description: 核验 C 代码里的 MCU 寄存器写入是否与芯片 SVD 一致：外设、寄存器、位域是否存在；值是否超位宽；枚举是否合法；是否写只读位；是否访问前未开时钟；是否硬编码地址。按"报 / 未判定 / 通过"分桶输出，并可生成复查清单。Use when reviewing embedded C init code, register writes, or AI-generated firmware registers; verify register writes against a chip SVD. 关键词：寄存器核验、寄存器检查、AI 生成代码、驱动复查、初始化代码检查、对拍、register check、verify register writes。不用于：HAL/LL 结构体配置语义（会进未判定）、外挂器件命令（Flash、传感器）、时序正确性、通用代码风格、寄存器事实查询（用 embedded-register-lookup）。
-license: MIT
-compatibility: Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。需要目标芯片的 CMSIS SVD（查找规则同 embedded-register-lookup）；没有 SVD 时用 --demo 走内置演示芯片零配置试用。
+name: "embedded-register-verify"
+description: "核验 C 代码里的 MCU 寄存器写入是否与芯片 SVD 一致：外设、寄存器、位域是否存在；值是否超位宽；枚举是否合法；是否写只读位；是否访问前未开时钟；是否硬编码地址。按\"报 / 未判定 / 通过\"分桶输出，并可生成复查清单。Use when reviewing embedded C init code, register writes, or AI-generated firmware registers; verify register writes against a chip SVD. 关键词：寄存器核验、寄存器检查、写入对不对、CEN=1 对不对、能不能这么写、AI 生成代码、驱动复查、初始化代码检查、对拍、register check、verify register writes。只核一处写入时直接给报/未判定/通过结论；要核整个文件时逐处过，并给未判定项的补证方法。不用于：HAL/LL 结构体配置语义（会进未判定）、外挂器件命令（Flash、传感器）、时序正确性、通用代码风格、寄存器事实查询（用 embedded-register-lookup）。"
+license: "MIT"
+compatibility: "Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。需要目标芯片的 CMSIS SVD（查找规则同 embedded-register-lookup）；没有 SVD 时用 --demo 走内置演示芯片零配置试用。"
 metadata:
-  author: fangcun
-  version: "1.17.0"
-  display_name: 嵌入式寄存器写入审计器
+  author: "fangcun"
+  version: "1.17.2"
+  display_name: "寄存器写入核验"
+  display_name_en: "Register Write Verifier"
+  examples_zh:
+  - "帮我核一下这段初始化代码的寄存器写得对不对"
+  - "AI 生成的驱动，寄存器配错了吗"
+  - "这个位是不是只读的，我写了会怎样"
 ---
-
 # 嵌入式寄存器写入审计器
 
 把一段 C 代码里的寄存器写入逐条对照芯片 SVD 核验：**这条写入合法吗？**每条结论带出处与证据标签。
@@ -158,7 +162,16 @@ python scripts/verify.py check examples/verify_demo.c --demo                # �
 
 ## 限制
 
-- 只认 SVD 里的名字与命名约定，不做完整 C 解析、不跨文件分析；E07 是**文件级**检查（使能在其它文件时请加 `--no-clock-check`）。
+- 只认 SVD 里的名字与命名约定，不做完整 C 解析；E07 默认是文件级检查，**目录扫描时会汇总整个目录的 `__HAL_RCC_<PERIPH>_CLK_ENABLE`**；只扫单文件时，使能在其它文件请加 `--no-clock-check`。
+- 外设/寄存器宏别名：支持 `#define NRF_GPIO NRF_P0` 这类别名链与 `((Type*)BASE)` 指针宏；`#define PSELSCL PSEL.SCL` 这类“寄存器.位域”别名按未判定处理，不冒充整寄存器核验。
 - 条件编译分支全部检查，可能与实际编译结果不同。
 - 值只能在文件内 `#define`/`--define` 范围内求值；`sizeof`、函数返回值等无法求值 → 未判定。
 - 不修改被检查文件；不联网；不执行任何被检查的代码。
+
+## 版本记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| 1.17.2 | 2026-12-09 | **跨平台基线校正，无功能变化**：原 1.1.4 低于线上已发版本（SkillHub 1.17.1 / ClawHub 1.17.0），平台拒收倒退版本，故上调至 1.17.2；未改任何功能 |
+| 1.1.3 | 2026-12-02 | 真实 SVD 验证修复：外设指针宏支持别名链（nRF `NRF_GPIO→NRF_P0`）；`PSELSCL→PSEL.SCL` 这类寄存器别名转未判定；目录扫描汇总跨文件 `__HAL_RCC_*_CLK_ENABLE`，消除 CORDIC 等 E07 误报。真实样本：nRF52840 SVD 44 处写入，报 12→4（仅 `TWI1.POWER` 真阳性）；STM32G431 目录扫描 E07 0 报告 |
+| 1.1.2 | 2026-12-02 | 版本号归位平台线（原 1.17.2 是 GitHub 迭代号，移入 metadata.iteration，不再参与上架包命名）；补 `README_安装说明.md` 与上架平台字段；description 补行为策略句 |

@@ -11,7 +11,7 @@ import os
 import json
 import datetime
 
-__version__ = "1.1.1"
+__version__ = "2.0.2"
 import argparse
 
 # 导入main.py中的计算函数
@@ -633,7 +633,7 @@ def main():
     parser.add_argument("--rated-current", type=float, help="额定电流A")
     parser.add_argument("--bw-current", type=float, help="电流环带宽Hz")
     parser.add_argument("--zeta", type=float, default=0.707, help="阻尼比")
-    parser.add_argument("--ts", type=float, default=50e-6, help="采样周期s")
+    parser.add_argument("--ts", type=float, default=50e-6, help="采样周期（单位 s）")
     parser.add_argument("--motor-model", default="未指定", help="电机型号")
     parser.add_argument("--platform", default="STM32", help="目标平台")
     parser.add_argument("--no-position", action="store_true", help="不包含位置环")

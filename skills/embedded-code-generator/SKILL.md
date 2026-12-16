@@ -1,17 +1,17 @@
 ---
-name: embedded-code-generator
-description: 说「给我一个256字节串口环形缓冲」，直接得到可编译的量产级.h+.c：15类嵌入式C模块（PI控制器、RS485、CRC、环形缓冲、SVPWM、软件I2C/SPI、FSM、DMA接收、shell、按键消抖等），含Doxygen注释与错误处理，518项gcc断言验证，未指定的参数按推荐默认值直接产出。
-license: MIT
-compatibility: Python 3.10+，仅标准库；生成代码可选使用本机 arm-none-eabi-gcc 编译验证；不联网、不执行用户代码。
+name: "embedded-code-generator"
+description: "说「给我一个256字节串口环形缓冲」，直接得到可编译的量产级.h+.c：15类嵌入式C模块（PI控制器、RS485、CRC、环形缓冲、SVPWM、软件I2C/SPI、FSM、DMA接收、shell、按键消抖等），含Doxygen注释与错误处理，518项gcc断言验证，未指定的参数按推荐默认值直接产出。只要一段代码时直接给可编译实现并说明依赖；要整套驱动时按初始化顺序出全文件，保证能过编译而不是只像样。不用于：已有代码的风险审查（用 embedded-code-reviewer）、寄存器与位域事实（用 embedded-register-lookup）、时序与分频数值计算（用 embedded-timing-calc）、成品驱动与接线表（用 embedded-driver-templates）、故障现象定位（用 embedded-debug-trees）。"
+license: "MIT"
+compatibility: "Python 3.10+，仅标准库；生成代码可选使用本机 arm-none-eabi-gcc 编译验证；不联网、不执行用户代码。"
 metadata:
-  author: fangcun
-  version: "1.1.1"
-  display_name: 嵌入式代码生成器
-  display_name_en: Embedded Code Generator
+  author: "fangcun"
+  version: "1.1.3"
+  display_name: "嵌入式 C 模块代码生成"
+  display_name_en: "Embedded C Module Generator"
   examples_zh:
-  - 给我一个 256 字节串口环形缓冲区
-  - PI 控制器代码怎么写才不积分饱和
-  - RS485 收发方向切换的代码
+  - "给我一个 256 字节串口环形缓冲"
+  - "写个 RS485 收发模块，带方向控制"
+  - "来个软件 I2C 驱动，GPIO 模拟"
 ---
 # 嵌入式代码生成器
 
@@ -169,3 +169,9 @@ Summary: 24 checks, 24 passed, 0 failed
 - SPI 主机模式由 `SPI_Config_t.mode`（CPOL=bit1, CPHA=bit0）一次性配置，事务中不可切换；片选极性在用户 CS 钩子内处理，模板传入语义值（1=选中）。
 - ADC 均值滤波累加器为 uint32_t，N≤255 时满量程 16 位采样不会溢出；去极值模式要求 N≥3，否则自动退化为普通均值。
 - FSM 转移表中同一「源态+事件」存在多条规则时构成守卫链，按表序首个 guard 通过者生效；全部 guard 失败保持原态。注意自环转移也会触发 on_exit/on_entry，副作用计数应放在动作函数而非 on_entry。
+
+## 版本记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| 1.1.3 | 2026-12-02 | 补齐版本记录节与 description 行为策略句；补独立上架所需的平台字段（display_name / description_zh·en / examples 各 3 条）与 README 能力表。能力与代码未改 |

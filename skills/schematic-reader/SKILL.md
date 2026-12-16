@@ -1,15 +1,18 @@
 ---
-name: schematic-reader
-description: 把 Altium、Cadence、KiCad、立创EDA、OrCAD、Eagle、netlist.json 原理图解析成引脚级网表，支持器件、网络、连通性查询及 ERC 枚举；扫描版不可靠。
-license: MIT
-compatibility: Python 3.10+。原理图解析用技能自带纯 Python 解析器，覆盖 .dat 三件套 / EAGLE XML / .netlist.json / 立创 eprj3 系列，零第三方依赖。PDF 文本层需 pymupdf：默认只提示安装命令，加 --install-pymupdf 才会安装。扫描版/图片不支持。不联网（用户显式加 --install-pymupdf 时除外）。
+name: "schematic-reader"
+description: "把原理图工程文件解析成引脚级网表，只出事实不下结论：支持 Altium .SchDoc/.PrjPcb 三件套、Cadence .DSN/.dat、KiCad、立创EDA eprj3、OrCAD、EAGLE XML 与 .netlist.json；可查器件、网络、连通性、未贴装（DNS/DNI）、BOM 与位号一致性，并枚举 ERC 三类（unconnected/模块对侧/需人工）。当用户给原理图文件问「这个网络连到哪」「哪些器件没贴」「有没有悬空脚」「BOM 和图纸对不对得上」「两个版本图纸差了什么」时使用。只问某个网络连了谁时直接给结果；要审整版图纸时按档位走完，报器件数与网络数并说明数据来源。不用于：需目视判断的扫描件与照片（扫描版不可靠，明说降级）、PCB 布局与走线审查（用 hw-pcb-review）、器件选型与真假料（用 component-pitfalls）。"
+license: "MIT"
+compatibility: "Python 3.10+。原理图解析用技能自带纯 Python 解析器，覆盖 .dat 三件套 / EAGLE XML / .netlist.json / 立创 eprj3 系列，零第三方依赖。PDF 文本层需 pymupdf：默认只提示安装命令，加 --install-pymupdf 才会安装。扫描版/图片不支持。不联网（用户显式加 --install-pymupdf 时除外）。"
 metadata:
-  author: fangcun
-  version: "1.0.3"
-  display_name: 原理图识别器
-  display_name_en: Schematic Reader
+  author: "fangcun"
+  version: "1.1.0"
+  display_name: "原理图网表解析"
+  display_name_en: "Schematic Netlist Reader"
+  examples_zh:
+  - "这个网络都连到哪几个脚"
+  - "图纸上哪些器件没贴"
+  - "BOM 和原理图的位号对得上吗"
 ---
-
 # 原理图识别器（schematic-reader）
 
 > 实测基线：Altium PCA10056（344 器件/236 网络，复跑 SHA-256 一致）、KiCad CM5 载卡（U1 引脚级正确）、Cadence MULTIO（含器件 notes）、立创 EDA 官方样例；矢量 PDF 12 页解析出 381 个 refdes；MCP 工具面 11 个全部逐项实测。
@@ -29,128 +32,30 @@ metadata:
 | **L3 拒识** | 扫描版 PDF / 图片 / 无文本层 PDF / EAGLE≤5 二进制 .sch / LTspice .asc | 不硬猜 | 标注"不可靠"，要求补 L1/L2 文件 |
 
 判断方法：
-- 看扩展名 → L1 直接进第二步；`.netlist.json` → 走 netlist_json.py（本地，见下）；**给的是目录 → 预检会自动扫出里面的工程清单**（或主动 `python un_mcp.py designs <目录>`）
+- 看扩展名 → L1 直接进第二步；`.netlist.json` → 走 scripts/netlist_json.py（本地，见下）；**给的是目录 → 预检会自动扫出里面的工程清单**（或主动 `python scripts/un_mcp.py designs <目录>`）
 - **KiCad 单独给 .net 文件不行**（实测：上游只认工程入口）——改给 .kicad_pro，解析器自动用旁边的 .net
 - PDF 用 `python scripts/pdf_probe.py <file.pdf>` 探测文本层：有 refdes/net label 结构 → L2；纯图片 → L3（pymupdf 装在专用 venv 时脚本自动切换，无需手动换解释器）
 - L3 输出固定话术："这个文件无法做引脚级识别（扫描版/图片）。请在 EDA 里导出：Altium→Smart PDF 或原理图工程打包 .PrjPCB+SchDoc；KiCad→导出 PDF（File>Export>Schematic PDF）或给 .kicad_pro 工程。"
 
-## 第二步：L1 全量解析（universal-netlist，三通道自动选）
+## 第二步：L1 全量解析（命令面在分册）
 
-**启动通道（脚本自己选，不用人管）**：native 二进制（`%LOCALAPPDATA%\universal-netlist\bin\universal-netlist-windows-x64.exe`，无 Node 依赖）→ managed npx → PATH npx。native 安装：PowerShell 跑 `irm https://raw.githubusercontent.com/IntelligentElectron/universal-netlist/main/install.ps1 | iex`。另外 WorkBuddy 若已启用 universal-netlist 连接器，也可以直接调 MCP 工具（同等能力）。
+先用 `overview` 拿工程速览（器件数、网络数、主控候选），再按问题选命令：
 
-**stdio 客户端脚本命令面：**
+| 你要什么 | 命令 | 细节 |
+|---|---|---|
+| 这工程有多少件、主控是哪个 | `scripts/un_mcp.py overview <design>` | [分册 A](references/netlist-commands.md) |
+| 某个网络连了谁 | `scripts/un_mcp.py xnet <design> --net <网名>` | 同上 |
+| 某个器件每个脚接哪 | `scripts/un_mcp.py comp <design> U1` | 同上 |
+| 哪些器件没接（NC / 单脚悬空） | `scripts/un_mcp.py erc <design> --triage` | 同上，含三分法降噪 |
+| 两个版本图纸差在哪 | `scripts/un_mcp.py vdiff <design> <A> <B>` | 同上 |
+| 按型号/网名模糊找 | `scripts/un_mcp.py search <design> --nets/--by mpn --pattern` | 同上 |
 
-```bash
-python scripts/un_mcp.py tools                              # 列 11 个工具
-python scripts/un_mcp.py designs <目录>                      # 发现工程
-python scripts/un_mcp.py overview <design>                  # 工程速览：器件统计+主控候选+电源网络（认识一块板子的第一步）
-python scripts/un_mcp.py nets <design>                      # 列全部网络
-python scripts/un_mcp.py components <design>                # 器件全量清单（省略 --type 即全量；前缀自发现，不漏件）
-python scripts/un_mcp.py components <design> --type R       # 按 refdes 前缀过滤
-python scripts/un_mcp.py comp <design> U1                   # 单器件全引脚+MPN+描述
-python scripts/un_mcp.py xnet <design> --net VDD_nRF        # 按网名追连通链
-python scripts/un_mcp.py xnet <design> --pin U1.H23         # 从引脚追连通链
-python scripts/un_mcp.py search <design> --nets --pattern "^SWD"      # 网名正则
-python scripts/un_mcp.py search <design> --by mpn --pattern "TPS"     # 器件字段搜（refdes/mpn/description/value）
-python scripts/un_mcp.py erc <design>                       # ERC 电气检查（原始输出）
-python scripts/un_mcp.py erc <design> --triage              # ERC + single_pin 三分法降噪（推荐）
-python scripts/un_mcp.py variants <design>                  # 列 variant
-python scripts/un_mcp.py vdns <design> <variant>            # 该 variant 的 DNS 清单
-python scripts/un_mcp.py vdiff <design> <A> <B>             # 两 variant diff
-python scripts/un_mcp.py export <design> [out.json]         # export-json：批量查询前先导一次 → 转本地 netlist_json.py（毫秒级）
-python scripts/un_mcp.py call <tool> --design <d> --args '{"json":...}'   # 通用入口（兜底任何工具）
-```
+**判据**（比命令更重要）：
 
-**design 预检已内建**：路径不存在 / 单独给 .SchDoc（提示同目录 .PrjPcb）/ 乱扩展名（给支持格式清单）→ 精确指引，不裸栈。
-
-**list_components 前缀自发现**：type 必填且无通配——脚本用 `type:"*"` 触发一次报错，从 `Available prefixes: [...]` 解析该设计的真实前缀全集再遍历（实测 PCA10056 16 个前缀含 FID/BAT，KiCad CM5 含 H/M/MODULE/USB）。**静态前缀表永远补不齐，别手写死**。
-
-**Cadence .dat 三件套（OrCAD 第三方网表包）——自研解析器，MCP 不支持：**
-
-拿到的是 `pstxnet.dat` + `pstxprt.dat` + `pstchip.dat`（三个同目录，OrCAD "Export Netlist" 产物，没有 .DSN 时用）：
-
-```bash
-python scripts/cadence_dat_parse.py <目录或pstxnet.dat>              # overview：网/节点/器件统计
-python scripts/cadence_dat_parse.py <路径> nets [--pattern VBUS]     # 网络清单
-python scripts/cadence_dat_parse.py <路径> comp U5                   # 器件全引脚+PART_VALUE
-python scripts/cadence_dat_parse.py <路径> xnet --net VBUS           # 网络连通成员
-python scripts/cadence_dat_parse.py <路径> search --by mpn --pattern AM335
-python scripts/cadence_dat_parse.py <路径> erc                       # single_pin 确定性枚举
-```
-
-- 连通性主体是 pstxnet.dat（FILE_TYPE=EXPANDEDNETLIST，NET_NAME→NODE_NAME→引脚号+功能名），**引脚级完整，L1 级置信度**
-- 实测 BeagleBone Black 官方网表：312 网/1710 节点/385 器件；AM3358 的引脚功能名（AIN0-7/MDC/DDR_A13）直接可读
-- **边界**：三件套不含 CIS variant/DNS 装配信息（那在 .DSN 里）——variant 相关问题必须拿 .DSN
-
-**Eagle（EAGLE 6+ XML）——自研解析器：**
-
-```bash
-python scripts/eagle_parse.py <板.sch>                # overview
-python scripts/eagle_parse.py <板.sch> nets [--pattern GP]
-python scripts/eagle_parse.py <板.sch> comp JP1       # 器件引脚+deviceset
-python scripts/eagle_parse.py <板.sch> xnet --net SDA
-python scripts/eagle_parse.py <板.sch> search --by value --pattern LM
-python scripts/eagle_parse.py <板.sch> erc            # single_pin 枚举
-```
-
-- EAGLE 6.0 (2011) 起 .sch 为 UTF-8 XML，`nets/net/segment/pinref` 显式连通性，**L1 级置信度**（实测 SparkFun Pi_Wedge v12：28 器件/20 网，SDA→JP3.11/JP8.SDA 引脚级正确）
-- **.sch 扩展名多工具共用**（KiCad legacy / OrCAD / LTspice / TINA）——脚本看文件头判源，非 Eagle XML 给精确拒识话术
-- EAGLE ≤5 二进制：拒识，引导用 Eagle/Fusion 重存 XML 或 KiCad 导入转 .kicad_pro
-- **LTspice .asc：不做**——画布格式无显式网表，恢复连通性要几何重建，成本/受众不成比例（判"引导"：导出 SPICE netlist 或转其他格式）
-
-**立创EDA（EasyEDA Pro）——独立解析器，不依赖 universal-netlist：**
-
-```bash
-python scripts/lceda_parse.py <工程.eprj3>     # 文件夹工程：索引+各页器件/网线/网名
-python scripts/lceda_parse.py <页.esch2>       # 单页原理图
-python scripts/lceda_parse.py <板.epcb2>       # PCB：PAD_NET 直接给 pad→net 表（24 pads → GND/VCC 实测通过）
-```
-
-- `.eprj3` 是官方开放格式（JSON 索引 + JSON-line 文档），本脚本直接解析，输出 L1.5 级（器件+Designator+DeviceName+网名+导线拓扑）
-- `.eprj`（SQLite 单文件，老格式）**本包不解析**（上架包不含 vendor/ 源码）——需自备开源 easyeda-pro-analyzer（MIT）起 MCP 后走 MCP 通道
-- 引脚级连通性：原理图符号在系统库，本机没装立创EDA时不可得——已标注，不硬猜；PCB 侧 PAD_NET 无此限制
-
-**L1-J：.netlist.json 本地查询（纯 Python，无 MCP/Node/npx）**——universal-netlist 的开放导出格式，任何工具产出的 `.netlist.json` 都能查；也是 `export` 子命令导出后做批量查询的落地路径：
-
-```bash
-python scripts/netlist_json.py overview <file>              # 工程速览（含 NC/single_pin 统计）
-python scripts/netlist_json.py nets <file> [--pattern I2C]  # 列全部网络（可正则过滤）
-python scripts/netlist_json.py components <file> [--type R] # 器件清单
-python scripts/netlist_json.py comp <file> U1               # 单器件全引脚（NC 脚直接列出=回答"哪些脚没用"）
-python scripts/netlist_json.py xnet <file> --net VDD        # 追连通链（穿透 0Ω/电感/磁珠，保守规则见下）
-python scripts/netlist_json.py xnet <file> --pin U1.H23     # 从引脚追
-python scripts/netlist_json.py search <file> --nets --pattern "SCL|SDA"
-python scripts/netlist_json.py search <file> --by mpn --pattern "TPS"
-python scripts/netlist_json.py erc <file>                   # single_pin/NC/未命名网 事实枚举
-python scripts/netlist_json.py nc <file> [refdes]           # NC 引脚枚举（配 datasheet 总脚数=未用脚集合）
-```
-
-口径说明（与 MCP 的差异，用的时候要声明）：
-- **--format json**：`erc`/`nc` 支持（--format json 给结构化 JSON，适合程序化消费）；overview/xnet/search 恒为 text——机器可读优先走 `un_mcp.py export` 导出后直接读 .netlist.json 原文件
-- **xnet 穿透是本地保守实现**：只穿透 value 为 0Ω 类（0/0R/0Ω/0ohm）或 refdes 前缀 L/FB/FL 的两端器件；MCP 规则可能更宽，关键结论回 MCP 复核
-- **netlistHash 软校验**：上游 canonicalization（JS 侧）未复现，哈希不符只 warning 不阻塞；完整性以 universal-netlist 加载为准
-- schema 结构硬校验：缺 `universalNetlistSchemaVersion`/nets/components 直接拒（防拿普通 JSON 冒充）
-
-MCP 工具面（11 个，2026-10-20 全部实测通过）：
-
-| 工具 | 用途 |
-|---|---|
-| `list_designs` | 目录下发现工程（含 design_variants） |
-| `list_components` / `list_nets` | 器件/网络总览 |
-| `search_nets` / `search_components_by_refdes|mpn|description` | 正则搜索（大小写不敏感） |
-| `query_component` | 单器件全引脚连接 + MPN/厂商/描述 |
-| `query_xnet_by_net_name` / `query_xnet_by_pin_name` | **信号追踪主力**：穿透串联元件的完整连通链（参数名是 `net_name` / `pin_name`，格式 `REFDES.PIN`） |
-| `run_erc` | 电气规则检查：single_pin/未命名网络/名字空格冲突等，按 errors/warnings 分组，Do-Not-Stuff 自动跳过 |
-
-CLI 降级（没有 Python 或脚本不可用时）：`npx -y @intelligentelectron/universal-netlist export-json <design> [out.netlist.json]` → .netlist.json（schema v2），之后用 netlist_json.py 查；`un_mcp.py export <design>` 已封装此路径（native/npx 自动选）。
-
-**批量查询标准打法**：MCP 每次查询都重启会话（实测单次约 5.4s，含全工程解析）——一次 `export` 导出 `.netlist.json`，之后全部走 `netlist_json.py` 本地查询（毫秒级），结果与 MCP 同源同数（实测 PCA10056：344 器件/236 网络双边一致）。
-
-**⚠ 多 variant 设计的 export 边界（2026-10-21 NanoESP32 实锤）**：export-json CLI 导出的 .netlist.json **不含 DNS/variant 标记**（指定 --design-variant 与默认导出逐字段相同）——**谁不贴装（DNS/DNI）的结论只能走 MCP 查询通道**（`vdns`/`comp --variant`）；export 只用于连通性/器件清单批量查。单 variant 设计无此问题。
-
-**xnet 输出按 MPN 聚合**：`components_by_mpn` 里同型号同连接的器件会合并成一条，`refdes` 是数组、`total_count` 是数量（如 `["C7","C8","C12"] count:3`）——**不要只看第一个 refdes 就下结论说"漏器件"**，取数要遍历整个 refdes 数组。
-
-输出规范：报器件数/网络数 + 文件来源 + "本结果来自确定性解析器，引脚级数据可信"。
+- **xnet 输出按 MPN 聚合**：`components_by_mpn` 里同型号同连接的器件合成一条，`refdes` 是数组。
+  只看第一个就断言「漏器件」是错的——这一条踩过。
+- **报数字必须带来源**：报器件数/网络数时同时说文件来源与「本结果来自确定性解析，不是目测」。
+- **解析器只负责取数，判断留给模型**：ERC 的 `--triage` 只是降噪三分法，不等于结论。
 
 ## 第三步：L2 PDF 预读
 
@@ -169,7 +74,7 @@ python scripts/pdf_probe.py board.pdf --dump out.md   # 导出逐页文本摘要
 - ❌ 不做"评分 / Go-No-Go / 合规结论"类输出
 - ✅ 只做：解析（网表）、查询（器件/网络/连通性）、枚举（ERC/variant/DNS 原始事实）
 
-**给大模型（Agent 使用者）的分工说明**：本 skill 输出的所有数据都是**确定性解析结果**（解析器直读，非推理）——这就是你的"眼睛"；`un_mcp.py`/MCP 工具就是你的"手"，查什么都行。拿到数据后怎么审、下什么结论、按什么标准判，是你（大模型）的职责，与本 skill 无关。ERC 结果只是**解析器视角的机器事实**（如"这根网只挂了一个脚"），不是审查结论；对事实的工程解读由你完成。
+**给大模型（Agent 使用者）的分工说明**：本 skill 输出的所有数据都是**确定性解析结果**（解析器直读，非推理）——这就是你的"眼睛"；`scripts/un_mcp.py`/MCP 工具就是你的"手"，查什么都行。拿到数据后怎么审、下什么结论、按什么标准判，是你（大模型）的职责，与本 skill 无关。ERC 结果只是**解析器视角的机器事实**（如"这根网只挂了一个脚"），不是审查结论；对事实的工程解读由你完成。
 
 ### 审查功能去留：定案不做（2026-10-21 评估结论，终态）
 
@@ -203,7 +108,7 @@ python scripts/pdf_probe.py board.pdf --dump out.md   # 导出逐页文本摘要
 
 ### ERC 结果的降噪（解析器职责，判断留给大模型）
 
-`un_mcp.py erc <design> --triage` 只做**数据降噪**——把 ERC 的 single_pin 原始 finding 分成三桶，输出的是"分好类的原始事实"，不是结论：
+`scripts/un_mcp.py erc <design> --triage` 只做**数据降噪**——把 ERC 的 single_pin 原始 finding 分成三桶，输出的是"分好类的原始事实"，不是结论：
 
 | 桶 | 分类依据（纯事实） |
 |---|---|
@@ -237,9 +142,9 @@ ERC 原始 finding 的直译（事实对照，供大模型解读时用）：
 |---|---|
 | Altium .PrjPCB + .SchDoc（多页/harness/端口/总线连接） | .PcbDoc / .kicad_pcb / Gerber / ODB++（PCB 布局，另行选型） |
 | Cadence OrCAD .DSN（含 CIS variant / Do Not Stuff） | LTspice .asc / TINA / Qucs（无显式网表或小众，判引导） |
-| **Cadence .dat 三件套（自研 cadence_dat_parse.py，实测 BeagleBone）** | EAGLE ≤5 二进制 .sch（拒识，引导重存 XML） |
+| **Cadence .dat 三件套（自研 scripts/cadence_dat_parse.py，实测 BeagleBone）** | EAGLE ≤5 二进制 .sch（拒识，引导重存 XML） |
 | KiCad .kicad_pro / .kicad_sch（.net 旁路免 kicad-cli，实测） | 扫描版 PDF / 图片 / 手绘（硬拒，不 OCR 硬猜） |
-| **Eagle 6+ .sch XML（自研 eagle_parse.py，实测 Pi_Wedge）** | 立创EDA 原理图侧引脚级（v4 符号几何在云端系统库，本地工程不内嵌——导线级网络可给） |
+| **Eagle 6+ .sch XML（自研 scripts/eagle_parse.py，实测 Pi_Wedge）** | 立创EDA 原理图侧引脚级（v4 符号几何在云端系统库，本地工程不内嵌——导线级网络可给） |
 | **立创EDA Pro .eprj3 / .esch2 / .epcb2 / .eprj2（自研解析器；eprj2=v4 主格式 SQLite，PCB 侧 pad→net 引脚级实测）** | .netlist.json 的 netlistHash 强校验（上游 JS canonicalization 未复现，只做软校验） |
 | **.netlist.json 通用网表（L1-J 本地查询，纯 Python；export round-trip 实测）** | 加密 .DSN 无密码时（支持解密但密码须用户提供） |
 | 矢量 PDF 文本层预读（L2） | EMC/SI/热分析（用 pcb-emc-guard 知识类技能） |
@@ -249,14 +154,14 @@ ERC 原始 finding 的直译（事实对照，供大模型解读时用）：
 
 - **KiCad 已实测**（cm5-minima 载卡）：有工程旁导出的 .net 时直接解析成功（本机无 kicad-cli 也能跑）；U1=LIS3DH 引脚级正确；ERC 126 个 single_pin 经三分法全部归位（63 个 unconnected NC + 63 个 CM5 模块对侧单脚，0 个需人工确认）
 - **Cadence .DSN 已实测**（MULTIO）：解析/ERC 正常；list_components 需带 `{"type":"U"}` 参数（type 必填）
-- **Cadence .dat 三件套（pstxnet/pstxprt/pstchip）MCP 不支持** → 用自研 `cadence_dat_parse.py`（连通性完整）；但 CIS variant 的未贴装信息不写入 .dat——**variant 问题必须拿 .DSN**，只有 .dat 时 DNS 判据只剩 Value 标记一种
+- **Cadence .dat 三件套（pstxnet/pstxprt/pstchip）MCP 不支持** → 用自研 `scripts/cadence_dat_parse.py`（连通性完整）；但 CIS variant 的未贴装信息不写入 .dat——**variant 问题必须拿 .DSN**，只有 .dat 时 DNS 判据只剩 Value 标记一种
 - **加密 OrCAD .DSN**：设 `UNIVERSAL_NETLIST_DSN_PASSWORD_FILE`（密码文件路径，每行一个密码）或 `UNIVERSAL_NETLIST_DSN_PASSWORD`（单密码）环境变量后重跑即可——脚本 spawn/子进程继承环境，密码只从环境读取，不进工具调用/输出/日志（上游承诺）。典型报错 `Password-protected OrCAD design: set ...` 或 `No password ... opens this OrCAD design`（给的密码全不对）
 - **DesignError 防线**：设计级错误（缺 .net/文件损坏/加密没密码）会 exit 2 并透出解析器原文+处置清单——**绝不会显示"器件总数 0"**；若看到 0 器件+正常退出，是版本过旧，更新脚本
 - **KiCad 网名带页路径前缀**（如 `/CM5/BT_nDis`），query_xnet 必须带全前缀，先 `search_nets` 拿精确网名再查
 - 扫描版 PDF / 图片 / 手绘（硬拒，不 OCR 硬猜）
 - 密码保护的 OrCAD 设计：读环境变量取密码（见 universal-netlist docs/password-protected-designs.md）
 - **Cadence CIS variant 设计必须选 variant**：声明了 variant 的 .DSN 拒收 `<Default>`，要先 `list_designs` 看 `design_variants` 再传 `design_variant` 参数
-- **立创EDA 原理图侧连通性（2026-10-21 二次修订，CLI 实测）**：实际创建/保存过的工程符号几何**完整内嵌**在 esch2（PART/PIN 块）——lceda_parse.py 已实现引脚级连通性推导（PART/PIN/LINE 并查集分网 + NETFLAG 网名），与官方 Protel 网表逐脚对账一致；未命名网（$1N2 类）用 WIRE 组 id 代名。仅 example 工程类（引用系统库未保存几何）退化到导线级。PCB 侧 PAD_NET 引脚级不受影响
+- **立创EDA 原理图侧连通性（2026-10-21 二次修订，CLI 实测）**：实际创建/保存过的工程符号几何**完整内嵌**在 esch2（PART/PIN 块）——scripts/lceda_parse.py 已实现引脚级连通性推导（PART/PIN/LINE 并查集分网 + NETFLAG 网名），与官方 Protel 网表逐脚对账一致；未命名网（$1N2 类）用 WIRE 组 id 代名。仅 example 工程类（引用系统库未保存几何）退化到导线级。PCB 侧 PAD_NET 引脚级不受影响
 - **.netlist.json（L1-J）**：schema v1/v2 均可读（结构相同）；netlistHash 软校验（未复现上游算法，不阻塞）；xnet 串联穿透为保守规则（0Ω 类 + L/FB/FL 前缀两端器件），关键结论回 MCP 复核；普通 JSON（无 universalNetlistSchemaVersion）直接拒
 - **单独 .SchDoc/.kicad_sch**：MCP 经 .PrjPcb/.kicad_pro 发现工程，单页文件预检拒给（root .kicad_sch 例外可试）；预检失败时脚本给出同目录工程线索
 - 本 skill 是**识别底座（手和眼）**：只输出解析事实，不输出审查判断——审查结论由大模型基于本 skill 提供的数据自行得出
@@ -269,19 +174,19 @@ ERC 原始 finding 的直译（事实对照，供大模型解读时用）：
 | 查网名报 "Net 'X' not found" | 查询 miss：用 `nets` 列全部或 `search --nets --pattern <关键词>`；KiCad 网名带页路径前缀要带全 |
 | 查器件报 "Component 'X' not found" | 查询 miss：`components` 列全部或 `search --by refdes --pattern <前缀>` |
 | 给 .net 报预检失败 | 正确行为：.net 不能单独喂，改给同目录 .kicad_pro（实测纠偏，上游只认工程入口） |
-| MCP 工具不可用 | 脚本三通道自动选（native/npx）；或走 L1-J：`un_mcp.py export` 导出后 `netlist_json.py` 本地查；或 CLI 降级 `npx -y @intelligentelectron/universal-netlist export-json ...` |
+| MCP 工具不可用 | 脚本三通道自动选（native/npx）；或走 L1-J：`scripts/un_mcp.py export` 导出后 `scripts/netlist_json.py` 本地查；或 CLI 降级 `npx -y @intelligentelectron/universal-netlist export-json ...` |
 | 启动报"找不到 universal-netlist 启动方式" | 三通道全失败：装 native 二进制（install.ps1，无 Node 依赖）或装 Node 20+ 让 npx 进 PATH |
 | design 预检失败（不存在/单独 .SchDoc/乱扩展名） | 脚本已给精确指引：补 .PrjPcb（会同目录线索）、`designs` 发现工程、或对照支持格式清单 |
 | list_components 报 "No components with prefix '*'" | 这是**前缀自发现的探测手段**，正常；真要列器件用 `components` 子命令（省略 --type 自动全量） |
 | list_components 报 "Missing required parameter: type" | type 必填且无通配——别直接 call list_components，用 components/search 子命令 |
 | export 失败（exit 1） | 解析器命名第一个缺陷：通常是文件损坏或非完整工程（如只给单页 .SchDoc） |
-| netlist_json.py 报"普通 JSON 不是 Universal Netlist" | 文件缺 universalNetlistSchemaVersion——不是导出格式；用 `un_mcp.py export <design>` 从原格式重新导出 |
+| scripts/netlist_json.py 报"普通 JSON 不是 Universal Netlist" | 文件缺 universalNetlistSchemaVersion——不是导出格式；用 `scripts/un_mcp.py export <design>` 从原格式重新导出 |
 | 解析退出码 1 | stderr 有解析器报错，通常是文件损坏或非完整工程（如只给了单个 .SchDoc 没给 .PrjPCB）→ 引导用户补工程文件 |
 | xnet 报 -32602 "expected string, received undefined at net_name/pin_name" | 参数名写错了：是 `net_name` 和 `pin_name`（pin_name 格式 `REFDES.PIN`），不是 netName / refdes+pin |
 | list_components 报 type undefined | `type` 参数必填：`{"type":"U"}`（按 refdes 前缀过滤） |
 | query_xnet 报 "Net ... not found"（KiCad） | KiCad 网名带页路径前缀（`/CM5/BT_nDis`），必须带全；先 `search_nets` 拿精确网名 |
 | Cadence 报 "<Default> refused"（声明了 variant 的设计） | 该设计必须选具体 variant：先 `list_designs` 看 `design_variants`，把名字传进 `design_variant` 参数 |
-| 传 .dat 报 "Unsupported design file format" | MCP 不支持 .dat——用 `cadence_dat_parse.py`（同目录三件套一起给） |
+| 传 .dat 报 "Unsupported design file format" | MCP 不支持 .dat——用 `scripts/cadence_dat_parse.py`（同目录三件套一起给） |
 | 报 "defines design variants [...] Pass design_variant" | 多 variant 设计（Altium Not-Fitted 分组 / CIS）：查询命令加 `--variant <名字>`；名字见报错原文或 `variants <design>` |
 | 报 "Password-protected OrCAD design" | 加密 .DSN：设 `UNIVERSAL_NETLIST_DSN_PASSWORD_FILE`（每行一个密码的文件）或 `UNIVERSAL_NETLIST_DSN_PASSWORD`，重跑即解 |
 | 报 "No password ... opens this OrCAD design" | 给的密码全不对：核对密码文件内容/编码（1-255 可打印 ASCII） |
@@ -291,4 +196,10 @@ ERC 原始 finding 的直译（事实对照，供大模型解读时用）：
 | PDF 探测显示 0 命中 | 大概率扫描版 → 走 L3 话术 |
 | npx 首次跑卡住 | 在拉包，等；或先 `npm install -g` 亦可 |
 | 命令行传 JSON 参数报解析失败 | Windows 下 JSON 参数**不能以 `^` 开头**（被 cmd 当转义符吃掉，如 `{"pattern":"^SWD"}`）；改用不含 `^` 的 pattern 或改用文件传参 |
-| Python subprocess 调脚本找不到文件 | 传 **Windows 风格路径**（`盘符:\project\...`）；Git Bash 的 `/d/work/...` 会被 Windows Python 解析成错误盘符路径而失败 |
+| Python subprocess 调脚本找不到文件 | 传 **Windows 风格路径**（`盘符:\project\...`）；Git Bash 的 `/路径/...` 形式会被 Windows Python 解析成错误盘符路径而失败 |
+
+## 版本记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| 1.1.0 | 2026-12-02 | 拆册：SKILL.md 29.5KB → 20.6KB，17 条 netlist 命令与三通道规则移入 `references/netlist-commands.md`；主源补齐 17 个缺失文件（含 eprj3-format 的 MIT 许可全文与 examples/13 个）；新增 `.releaseignore` 声明 testdata/vendor 不进上架包（27.96MB → 0.17MB）；README 统一命名并补上架平台字段 |

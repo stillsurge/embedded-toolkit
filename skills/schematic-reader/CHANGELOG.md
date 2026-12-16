@@ -1,5 +1,12 @@
 # schematic-reader 更新日志
 
+> 自 1.1.0 起，版本变更记录统一维护在 `SKILL.md` 的「版本记录」节；本文件只保留 1.0.x 的历史明细，不再追加。
+
+## 1.0.4（2026-12-01）
+
+- run_regression 缺样例时不再 exit 1（改为 SKIP 并存续跑自包含用例）；安装目录比对改为只比 frontmatter 之后正文，消除平台适配字段假红；新增 10 项 pytest 入口
+
+
 ## v1.0.3（2026-10-26）—— 补 display_name_en（平台驳回）+ 拆掉自己造的假长度门禁
 
 > 平台驳回：「缺少 Skill 英文展示名（display_name_en），请在 SKILL.md frontmatter 中填写」。

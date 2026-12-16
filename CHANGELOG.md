@@ -6,6 +6,35 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.6.0] - 2026-12-14
+
+### 变更
+
+本次为工作站源码同步发版：`D:\work\.dev\ls\src\skills` 的 15 个技能统一同步进仓库，逐技能版本如下。详细变更见各技能 `SKILL.md` 的「版本记录」。
+
+| 技能 | 版本 | 本次同步内容 |
+|---|---|---|
+| `component-pitfalls` | 1.1.0 | 六个分册（电源与充电 / 存储与内存 / 无线模块 / 传感器 / 接口与电平 / 电机与功率级），12 类芯片、40+ 条判据。 |
+| `embedded-code-generator` | 1.1.3 | 15 类 C 模块模板同源更新，518 项 gcc 断言；平台字段收敛。 |
+| `embedded-code-reviewer` | 1.2.0 | 新增 --nvic/--dma 项目级扫描、CI 扫描器与 SARIF 输出、CI 模板。 |
+| `embedded-debug-trees` | 1.4.2 | 11 棵树 / 74 节点补证据字段；新增根因纪律参考。 |
+| `embedded-driver-templates` | 1.1.0 | 驱动包路径压平修复、AT24C02/DS3231 新驱动、C 测试入口改为可直跑。 |
+| `embedded-fpga-sim` | 1.1.0 | 新增 FSM 模板与 testbench、UART 发送端 testbench。 |
+| `embedded-ota-toolkit` | 1.3.0 | 15 条规则收敛，证据库 / 包头格式 / 工具链三册拆分。 |
+| `embedded-peripheral-pitfalls` | 1.3.1 | 新增 I2S/SAI、QSPI/OSPI、COMP/OPAMP 等 18 个坑。 |
+| `embedded-production-test` | 1.2.0 | 新增量产异常处置手册（FPY/Cpk/停线阈值），spec_gen 支持 --form。 |
+| `embedded-register-lookup` | 1.11.5 | SVD 发现与查询更新；版本与平台线对齐。 |
+| `embedded-register-verify` | 1.17.2 | 真实 SVD 回归、nRF 寄存器命名支持、目录扫描防误报。 |
+| `embedded-timing-calc` | 1.1.4 | 新增 clock 命令（时钟树 + PLL 求解），18 颗芯片模型，.ioc 校验补齐。 |
+| `hw-pcb-review` | 1.3.0 | 新增 DFM / 认证清单 11+10 项，与既有 55 项检查合并。 |
+| `motor-pid-tuner` | 2.0.2 | 12 个核心整定模式，真机 CSV 分析、稳定性裕度、独立报告生成器。 |
+| `schematic-reader` | 1.1.0 | 新增 netlist 命令参考，Cadence / LcEDA 解析与回归脚本更新。 |
+
+### 修复
+
+- 三个技能的脚本 `__version__` 落后于 `SKILL.md` 版本，已对齐：`embedded-driver-templates` 1.0.1→1.1.0、`embedded-peripheral-pitfalls` 1.2.2→1.3.1、`motor-pid-tuner` 1.1.1/1.2.0→2.0.2。
+- `embedded-timing-calc` 的 description 超过仓库 1024 字符门禁，GitHub 版按句号边界截断；工作站原文不改。
+
 ## [1.5.1] - 2026-11-26
 
 ### 移除

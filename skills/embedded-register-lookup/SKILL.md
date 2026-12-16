@@ -1,14 +1,18 @@
 ---
-name: embedded-register-lookup
-description: 查询 MCU 外设寄存器、位域、复位值和地址（基于 CMSIS SVD），每条结论带出处与证据标签；支持地址反查、寄存器值解码与写入值计算、位域速查与位图、中断号与 NVIC 使能提示、CMSIS 风格宏生成、跨芯片与外设级整体对比、地址区间查询、SVD 质量检查、本机芯片清单与环境体检、Markdown 表格输出、解析结果缓存。Use when the user asks about a register, bit field, reset value, peripheral base address, interrupt number, wants to decode or compute a register value to write, generate register macros, compare register definitions between devices, or find/verify SVD files on the machine. 关键词：寄存器、位域、复位值、SVD、外设地址、寄存器值、掩码、位图、中断号、IRQn、NVIC、宏定义、对比、整体对比、质量检查、SVD 位置、芯片清单、读改写、USART1->CR1、register、bitfield、mask、reset value、decode、interrupt。不用于：引脚复用、手册章节检索、勘误查询、核对代码中的寄存器写入（用 embedded-register-verify）。
-license: MIT
-compatibility: Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。
+name: "embedded-register-lookup"
+description: "查询 MCU 外设寄存器、位域、复位值和地址（基于 CMSIS SVD），每条结论带出处与证据标签；支持地址反查、寄存器值解码与写入值计算、位域速查与位图、中断号与 NVIC 使能提示、CMSIS 风格宏生成、跨芯片与外设级整体对比、地址区间查询、SVD 质量检查、本机芯片清单与环境体检、Markdown 表格输出、解析结果缓存。Use when the user asks about a register, bit field, reset value, peripheral base address, interrupt number, wants to decode or compute a register value to write, generate register macros, compare register definitions between devices, or find/verify SVD files on the machine. 关键词：寄存器、位域、复位值、SVD、外设地址、寄存器值、掩码、位图、中断号、IRQn、NVIC、宏定义、对比、整体对比、质量检查、SVD 位置、芯片清单、位域在第几位、字段含义、register、bitfield、mask、reset value、decode、interrupt。只查一个字段时直接给地址、位域与复位值；要配一整组寄存器时给完整写入值并逐位解释，SVD 里没有就明说没有。不用于：引脚复用、手册章节检索、勘误查询、核对代码中的寄存器写入（用 embedded-register-verify）；只查位名/地址/复位值；用户问某次写入对不对、能不能这么写（如 TIM1->CR1 写 CEN=1 对不对）、能不能烧录，用 embedded-register-verify。"
+license: "MIT"
+compatibility: "Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。"
 metadata:
-  author: fangcun
-  version: "1.11.3"
-  display_name: 嵌入式寄存器查询器
+  author: "fangcun"
+  version: "1.11.5"
+  display_name: "寄存器位域查询"
+  display_name_en: "Register and Bitfield Lookup"
+  examples_zh:
+  - "TIM3 的 CR1 有哪些位"
+  - "地址 0x40000400 是哪个外设"
+  - "我要把 PSC 设成 71，CR1 该写多少"
 ---
-
 # 嵌入式寄存器查询器
 
 按芯片的 SVD 文件查外设、寄存器、位域和复位值，做地址反查与寄存器值解码。每条结论带来源（文件、设备、版本）和证据标签。
@@ -50,7 +54,8 @@ python scripts/lookup.py decode RCC.CR 0x00040002 0x00000100 --chip STM32G431
 python scripts/lookup.py decode GPIOA.IDR 0xFFFF --write --chip STM32F103C8
 python scripts/lookup.py fields TIM1.CR1 --chip STM32G431
 python scripts/lookup.py diagram TIM1.CR1 --chip STM32G431
-python scripts/lookup.py set TIM1.CR1 CEN=1 DIR=UP --chip STM32G431
+python scripts/lookup.py set TIM1.CR1 CEN=1 DIR=1 --chip STM32G431
+python scripts/lookup.py set FICR.DEVICEADDRTYPE DEVICEADDRTYPE=Public --chip NRF52840
 python scripts/lookup.py macros USART1.CR1 --chip STM32G431
 python scripts/lookup.py diff USART1.CR1 --chip-a STM32F103C8 --chip-b STM32G431
 python scripts/lookup.py diff USART1 --chip-a STM32F103C8 --chip-b STM32G431
@@ -67,7 +72,7 @@ python scripts/lookup.py fields GPIOA.MODER --demo
 - `lookup`、`fields`、`diagram`、`diff` 可一次给多个路径/寄存器（某个失败不影响其它）。
 - **裸寄存器名**（AVR/MSP430/8051 风格）也能直接查：`lookup UCSR0B` 自动定位到 `USART0.UCSR0B`
   （整颗芯片重名时列出候选让你选外设）；`lookup UCSR0B.UDRIE0` 直接看位域；`decode UCSR0B 0x18` 同样可用。
-- `set` 的值可以是数字（0x/0b/十进制）或字段的枚举名；默认以复位值为基准，`--from 数字` 可换基准。
+- `set` 的值可以是数字（0x/0b/十进制），或字段的枚举名——**枚举名只在芯片 SVD 真的带 `enumeratedValues` 时可用**：Nordic nRF52 系列（5000+ 个位域有枚举，如 `DEVICEADDRTYPE=Public`）可用；STM32 全系 SVD 实测不带枚举（TIM1.CR1.DIR 之类只能写 `DIR=1`，写 `DIR=UP` 会明确报「该芯片 SVD 没给这个位域定义枚举值」并让你给数字，不会瞎猜）。默认以复位值为基准，`--from 数字` 可换基准。
 - `decode --write` 与 `set` 会提示读-改-写陷阱：寄存器带写 1 清零等语义时，不要用 `reg |= x` 改其它位；读语义为"读后由硬件修改"（`readAction=modifyExternal`）时同样提示（回答时务必转告）。`lookup` 寄存器视图也会带同一条"读改写提示"（与核验器 E13 闭环）。
 - `lookup` 寄存器时会列出**相关置位/清位寄存器**（如 `OUT0` → `OUTSET0/OUTCLR0/OUTTGL0`、`EM4WUPOL` → `EM4WUPOL_SET/_CLR`）；回答位操作类问题时优先建议用它们（避免读改写）。
 - `irq` 会自动带出 NVIC 使能/清挂起寄存器与位，以及优先级字节（`NVIC.IPR9 第 1 字节`；SVD 里有 NVIC 数据时）；说"开中断"时把这条一起给用户。
@@ -126,3 +131,10 @@ python scripts/lookup.py fields GPIOA.MODER --demo
 - 厂商 SVD 质量参差。发现明显错误时说明"以 SVD 为准，建议对照手册核对"；也可用 `lint` 给出证据。
 - 只读：不修改用户文件，不联网。
 - SVD 支持范围与已知缺口见 `references/svd-support.md`。
+
+## 版本记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| 1.11.5 | 2026-12-09 | **跨平台基线校正，无功能变化**：原 1.0.5 低于线上已发版本（SkillHub 1.11.4 / ClawHub 1.11.3），平台拒收倒退版本，故上调至 1.11.5；未改任何功能 |
+| 1.0.2 | 2026-12-02 | 版本号归位平台线（原 1.11.5 是 GitHub 迭代号，迭代号移入 metadata.iteration，不再参与上架包命名）；补 `README_安装说明.md` 与上架平台字段；description 补行为策略句 |

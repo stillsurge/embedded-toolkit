@@ -34,36 +34,36 @@ USART1.CR1  地址 0x40013800  偏移 0x00  宽度 32 位  访问 read-write  �
 
 | 技能 | 一句话 | 版本 |
 |---|---|---|
-| **嵌入式寄存器查询器**<br>`embedded-register-lookup` | 查寄存器 / 位域 / 复位值 / 中断号；地址反查、值解码、宏生成、双芯片对比 | 1.11.3 |
-| **嵌入式时序计算器**<br>`embedded-timing-calc` | 37 个计算器：波特率、PWM、I2C 上拉、SPI 时序等，回显公式与合法性依据 | 1.1.2 |
-| **元器件选型避坑指南**<br>`component-pitfalls` | 渠道分级、四类假芯片识别、五步验真、缺货替代链、220V 与锂电安全红线 | 1.0.0 |
-| **原理图识别器**<br>`schematic-reader` | 解析 Altium / Cadence / KiCad / 立创 / OrCAD / EAGLE / 网表，输出引脚级网表与连通性查询 | 1.0.3 |
-| **PCB 布局自查清单**<br>`hw-pcb-review` | 布局自查打勾与报告生成，覆盖电源、地、USB、晶振等高频出错点 | 1.0.1 |
+| **嵌入式寄存器查询器**<br>`embedded-register-lookup` | 查寄存器 / 位域 / 复位值 / 中断号；地址反查、值解码、宏生成、双芯片对比 | 1.11.5 |
+| **嵌入式时序计算器**<br>`embedded-timing-calc` | 44 个计算器：波特率、PWM、I2C 上拉、SPI 时序等，回显公式与合法性依据 | 1.1.4 |
+| **元器件选型避坑指南**<br>`component-pitfalls` | 渠道分级、四类假芯片识别、五步验真、缺货替代链、220V 与锂电安全红线 | 1.1.0 |
+| **原理图识别器**<br>`schematic-reader` | 解析 Altium / Cadence / KiCad / 立创 / OrCAD / EAGLE / 网表，输出引脚级网表与连通性查询 | 1.1.0 |
+| **PCB 布局自查清单**<br>`hw-pcb-review` | 布局自查打勾与报告生成，覆盖电源、地、USB、晶振等高频出错点 | 1.3.0 |
 
 ### 编码与审查
 
 | 技能 | 一句话 | 版本 |
 |---|---|---|
-| **嵌入式代码生成器**<br>`embedded-code-generator` | 15 类嵌入式 C 模块（PI 控制器、RS485、CRC、环形缓冲、SVPWM 等），产出可编译的 .h + .c | 1.1.1 |
-| **嵌入式驱动模板库**<br>`embedded-driver-templates` | 9 款常用驱动模板（DHT11 / DS18B20 / SSD1306 / MPU6050 等）+ 外设初始化顺序查询 | 1.0.1 |
-| **嵌入式C/C++代码审查器**<br>`embedded-code-reviewer` | 27 条规则查真雷：ISR 里调延时、共享变量缺 volatile、数组越界等，每条附 MISRA 编号与修复建议 | 1.1.2 |
-| **嵌入式寄存器写入审计器**<br>`embedded-register-verify` | 核验 C/C++ 里的寄存器写入是否与芯片 SVD 一致，按「报 / 未判定 / 通过」分桶 | 1.17.0 |
-| **嵌入式外设配置巡检器**<br>`embedded-peripheral-pitfalls` | 25 类外设 148 个配置坑，每坑 = 症状 + 对策 | 1.2.2 |
+| **嵌入式代码生成器**<br>`embedded-code-generator` | 15 类嵌入式 C 模块（PI 控制器、RS485、CRC、环形缓冲、SVPWM 等），产出可编译的 .h + .c | 1.1.3 |
+| **嵌入式驱动模板库**<br>`embedded-driver-templates` | 9 款常用驱动模板（DHT11 / DS18B20 / SSD1306 / MPU6050 等）+ 外设初始化顺序查询 | 1.1.0 |
+| **嵌入式C/C++代码审查器**<br>`embedded-code-reviewer` | 27 条规则查真雷：ISR 里调延时、共享变量缺 volatile、数组越界等，每条附 MISRA 编号与修复建议 | 1.2.0 |
+| **嵌入式寄存器写入审计器**<br>`embedded-register-verify` | 核验 C/C++ 里的寄存器写入是否与芯片 SVD 一致，按「报 / 未判定 / 通过」分桶 | 1.17.2 |
+| **嵌入式外设配置巡检器**<br>`embedded-peripheral-pitfalls` | 25 类外设 148 个配置坑，每坑 = 症状 + 对策 | 1.3.1 |
 
 ### 调试与升级
 
 | 技能 | 一句话 | 版本 |
 |---|---|---|
-| **嵌入式故障诊断器**<br>`embedded-debug-trees` | 11 棵树 69 节点，先取证再判断，不直接开药 | 1.4.1 |
-| **嵌入式OTA升级工具包**<br>`embedded-ota-toolkit` | OTA / Bootloader 升级链路静态审计，15 条防砖规则，可出报告并入 CI 门禁 | 1.2.0 |
-| **FPGA 仿真工作台**<br>`embedded-fpga-sim` | testbench 模板与仿真判读，覆盖 counter / FIFO / SPI 从机 / CDC 等场景 | 1.0.1 |
+| **嵌入式故障诊断器**<br>`embedded-debug-trees` | 11 棵树 69 节点，先取证再判断，不直接开药 | 1.4.2 |
+| **嵌入式OTA升级工具包**<br>`embedded-ota-toolkit` | OTA / Bootloader 升级链路静态审计，15 条防砖规则，可出报告并入 CI 门禁 | 1.3.0 |
+| **FPGA 仿真工作台**<br>`embedded-fpga-sim` | testbench 模板与仿真判读，覆盖 counter / FIFO / SPI 从机 / CDC 等场景 | 1.1.0 |
 
 ### 测试与调参
 
 | 技能 | 一句话 | 版本 |
 |---|---|---|
-| **产品出厂测试方案**<br>`embedded-production-test` | 按板型与规格生成产线测试规范，含电流上下限、节拍、老化温循 | 1.0.1 |
-| **电机PID调参器**<br>`motor-pid-tuner` | 电流 / 速度 / 位置环参数计算，含 ZN 整定、离散化、抗饱和、死区补偿 | 1.1.1 |
+| **产品出厂测试方案**<br>`embedded-production-test` | 按板型与规格生成产线测试规范，含电流上下限、节拍、老化温循 | 1.2.0 |
+| **电机PID调参器**<br>`motor-pid-tuner` | 电流 / 速度 / 位置环参数计算，含 ZN 整定、离散化、抗饱和、死区补偿 | 2.0.2 |
 
 > 驱动本机工具链的技能（Keil / J-Link / OpenOCD / 串口 / CAN）不在这里，用
 > [`zhinkgit/embeddedskills`](https://github.com/zhinkgit/embeddedskills)（MIT）。两者不重叠，可以同时装。

@@ -1,15 +1,18 @@
 ---
-name: embedded-ota-toolkit
-description: 让固件升级别变砖：15 条防砖规则审计 IAP/OTA 升级代码（跳转未设VTOR、未关中断、升级无CRC、擦写未喂狗等），每条附可直接粘贴的修复代码；另配 CRC 计算、分区规划、镜像打包与校验工具，覆盖 Cortex-M/RISC-V 与 Arduino/ESP8266，一键中文 HTML 报告。
-license: MIT
-compatibility: Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。
+name: "embedded-ota-toolkit"
+description: "让固件升级别变砖：15 条防砖规则审计 IAP/OTA 升级代码（跳转未设VTOR、未关中断、升级无CRC、擦写未喂狗等），每条附可直接粘贴的修复代码；另配 CRC 计算、分区规划、镜像打包与校验工具，覆盖 Cortex-M/RISC-V 与 Arduino/ESP8266，一键中文 HTML 报告。只问某条规则时直接说怎么改；要出可交付升级方案时把审计、分区、打包、校验四步跑完并报实际数字。不用于：固件体积与 map 分析（用 embedded-firmware-size）、升级报文的协议字段解析（用 embedded-protocol-parser）、出厂测试流程设计（用 embedded-production-test）、烧录与真机取证（用嵌入式调试专家的 mcu-debug 工具）。"
+license: "MIT"
+compatibility: "Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。"
 metadata:
-  author: fangcun
-  version: "1.2.0"
-  display_name: 嵌入式OTA升级工具包
-  display_name_en: Embedded OTA / Bootloader Toolkit
+  author: "fangcun"
+  version: "1.3.0"
+  display_name: "OTA 升级防砖审计"
+  display_name_en: "OTA Upgrade Brick-Proof Toolkit"
+  examples_zh:
+  - "升级完跳转过去就死机"
+  - "帮我规划下 Bootloader 和 App 的分区"
+  - "升级包里要不要加 CRC，加在哪一段"
 ---
-
 # 嵌入式 OTA / Bootloader 升级工具包
 
 两个工具，一件事：**让固件升级别变砖**。
@@ -106,39 +109,19 @@ exit code：0=成功、1=校验不通过、2=用法错误。
 1. **规划分区**：`ota_tool.py layout` 算出分区表并生成 `partition.h`（含编译期溢出断言），bootloader/APP 都从这里取地址宏，别再手写裸地址
 2. **写完升级代码先自查**：`ota_audit.py bootloader.c --html report.html`，把高危清到 0、整体分 ≥80 再上板；报告里每条问题都附可直接粘贴的修复代码
 3. **打包交付**：`ota_tool.py pack app.bin --emit-header` 出 `.pkg` + MCU 侧解析头文件
-4. **上板前最后一步**：`ota_tool.py verify app.pkg --hw-id 0x0001 --addr 0x08008000` 确认包完整、板型/地址没串；真板再过一遍 `ota-checklist.md` 的断电/断连/错包三类故障注入
+4. **上板前最后一步**：`ota_tool.py verify app.pkg --hw-id 0x0001 --addr 0x08008000` 确认包完整、板型/地址没串；真板再过一遍 `references/ota-checklist.md` 的断电/断连/错包三类故障注入
 
-## 审计规则速查（15 条）
+## 按任务读哪册
 
-| # | 级别 | 规则 | 一句话 |
-|---|------|------|--------|
-| 1 | 🔴 | 跳转未重定位 VTOR | 跳 APP 前必须 `SCB->VTOR = APP_ADDR` |
-| 2 | 🔴 | 跳转前未关中断 | 需 `__disable_irq()` 并清 NVIC pending |
-| 3 | 🔴 | 跳转前未校验 APP | 校验栈顶落在 SRAM、复位向量落在 flash |
-| 4 | 🔴 | 升级数据无完整性校验 | 写 flash 前/后必须比对 CRC/哈希 |
-| 5 | 🟡 | 擦除地址未按页对齐 | 非 1K/2K/4K 整数倍，会擦错页 |
-| 6 | 🟡 | 擦写期间未喂看门狗 | 开了 WDT 却不喂 = 升级必被复位 |
-| 7 | 🟡 | 分区地址硬编码 | 裸 `0x08xxxxxx`，应走分区表宏 |
-| 8 | 🟡 | 接收等待无超时 | `while(!rx_done)` 死等，掉线即砖 |
-| 9 | 🟡 | 无防降级版本校验 | 缺版本比较，可刷回漏洞固件 |
-| 10 | 🟡 | 升级状态未持久化 | 状态只放 RAM，掉电即丢 |
-| 11 | 🟢 | flash 写未检查返回值 | 写失败不该静默 |
-| 12 | 🟢 | 升级流程无进度输出 | 现场排障只能靠猜 |
-| 13 | 🟢 | 硬编码延时 | 魔数延时换平台即失准 |
-| 14 | 🟡 | 升级写入前未见擦除 | NOR 只能 1→0，目标页不先擦 = 写坏 |
-| 15 | 🟡 | 关闭看门狗后未见恢复 | 关了 WDT 不恢复 = 刷完跑飞再也救不回来 |
+主文档只放「怎么用」。判据、证据、包格式都在分册，按需读：
 
-**判定口径**：
-
-- 升级链路规则（R4、R6、R8–R15）以「OTA 语境关键字或跳转迹象」为门控；普通业务代码（例如只是往 flash 存配置）不会被升级类规则刷屏——这是刻意的误报治理
-- 语境关键字用**「前一字符非字母数字」**匹配，而不是 `\b`：真实代码里它们几乎总带下划线前缀（`esp_ota_write` / `nrf_dfu_flash_store` / `gd32_ota_apply` / `my_iap_handler`），用 `\b` 会让整套升级规则**静默失效**；同时又不至于把 `quota` 这种普通词误判成 OTA
-- **框架层语境额外认驼峰与点号形态**：`ArduinoOTA` / `ESPhttpUpdate` / `Update.begin(` / `Updater.write(`。这一支单独的、**大小写敏感**的正则——若带上大小写不敏感，`quota` 里嵌的小写 `ota` 会被吃进来。纯 `ArduinoOTA` 草图（`setup` 里 `begin`、`loop` 里 `handle`）不含独立的 ota 词元，只靠上面那套边界判定**根本判不出 OTA 语境，会让整套规则静默不触发、输出假的 100 分**
-- 「跳转迹象」必须是**调用形态**：`__set_MSP(`、`jump_to_app(`、`((void(*)(void))addr)()`、`asm volatile("mov pc, …")`；名字里带 `start_app` 的变量、中断向量表初始化里的 `(void (*)(void))(&END_STACK)` **不算**跳转
-- **跨文件存疑降级**：本文件缺某步骤、但存在「该步骤由外部模块承担」的证据（`#include "image.h"`、`verify_*()`、自建 `IV[]` 向量表、`*_partition_state()`）时，改为**低危**并标注【需人工确认·疑在外部模块完成】；没有这类证据则仍按**高危**报（不靠感觉放水，tests 里有正反例各一条守着）
-- **框架代管改为 notes（不计分）**：Arduino 的擦除由 `Update` 库内部完成，sketch 里结构上永远看不到 `erase`——此时 R14 改出提示而不是问题（在框架层报 R14 恒为误报）
-- **notes（不计分）**：跳转被托管给框架函数（`mbed_start_application()`、`bootloader_app_start()`）时，输出一条提示而不是"缺失"告警——避免把框架的内建三步当成漏做
-- **R13 只抓"替代超时的魔数延时"**：`<50ms` 的延时视为让出 CPU／节流（Arduino 的 `delay(2)`/`delay(10)`），不报；延时所在窗口已有超时护栏（`millis()`/`deadline`/`HAL_GetTick`）时不报；Arduino `loop()` 体内的延时是空闲节拍器，不报
-- R5（擦除未对齐）、R7（裸 flash 地址）是**通用 flash 卫生检查**，凡出现即报，不限于升级代码
+| 你在做什么 | 读哪册 | 那一册解决什么 |
+|---|---|---|
+| 改 bootloader / 升级代码，想先知道会被判什么 | [A 审计规则](references/audit-rules.md) | 15 条规则逐条给一句话判据 + 触发条件 |
+| 报告说我有问题，但我觉得写得对 | [A 审计规则](references/audit-rules.md) 的「判定口径」 | 语境门控、跨文件降级、框架代管转 notes 的规则 |
+| 质疑某条规则是否太严 / 想加新规则 | [B 证据基础](references/evidence-base.md) | 真实语料实测结果与误报边界 |
+| 写 MCU 侧解析代码 / 自己做打包工具 | [C 包格式](references/package-format.md) | 64 字节镜像头字段表、CRC 位置、输出格式 |
+| 想知道这套东西不能做什么 | 下面「可靠性与已知边界」 | 诚实清单，不夸大 |
 
 ## 平台适用性（诚实版）
 
@@ -177,87 +160,6 @@ exit code：0=成功、1=校验不通过、2=用法错误。
 
 > 空口说跨平台不算数——见下节「跨平台召回验证」：四个平台各写一个真实风格的坏 bootloader，实测全部命中。
 
-## 真实开源语料实测（判定口径的依据）
-
-这些口径不是拍脑袋定的：每处修正都来自在**真实生产级 bootloader** 上跑出来的具体结果。
-语料仅本地实测、**未随包分发**（避免第三方许可证问题），仓库与文件路径写在 `references/CHANGELOG.md` 里，可自行复现。
-
-### 一、不该报的（成熟工程 / 普通 flash 代码）
-
-| 类别 | 样本 | 结果 |
-|---|---|---|
-| 双 Bank / swap 框架（MCUboot，多平台） | `loader.c` `image_validate.c` `swap_misc.c` `boot_serial.c` | **100 分零命中** |
-|  | `bootutil_misc.c`（trailer/状态工具模块） | 98 分（2 条**低危待人工确认**：校验与版本比较在独立模块） |
-| 安全 bootloader（wolfBoot） | `image.c` `libwolfboot.c` `loader.c` `update_flash.c` | **100 分零命中** |
-|  | `boot_arm.c`（只负责跳转那一步） | 97 分（3 条**低危待人工确认**：跳转三步在别的文件） |
-| 商用 DFU（Nordic nRF52） | Adafruit `main.c` `boards.c` `flash_nrf5x.c` | **100 分零命中** |
-| 框架内置 OTA | ESP-IDF `esp_ota_ops.c` `bootloader_utility.c`、Zephyr `dfu/boot/mcuboot.c`、mbed-bootloader `main.cpp` | **100 分零命中** |
-| 负向对照（本不该报） | littlefs `lfs.c`、SPIFFS、Zephyr `flash_map.c`、ESP-IDF NVS、STM32 HAL `stm32f1xx/f4xx_hal_flash.c` | 7 个文件全部 **100 分零误报** |
-
-### 二、该报的（真实隐患）
-
-| 样本 | 结果 |
-|---|---|
-| ST STM32Cube `IAP_Main`（F1 / F4 / F7 三系列） | **80 分**，命中 R1+R2（真隐患：跳转前既未设 VTOR 也未关中断，而 `HAL_Init()` 已使能 SysTick）+ R9 |
-
-### 三、跨平台召回验证（自写最小坏样本，非第三方代码）
-
-四个平台各写一个「故意有缺陷」的 bootloader，验证规则并非 STM32-only：
-
-| 平台 | 样本用到的真实写法 | 期望命中 | 实得 |
-|---|---|---|---|
-| Nordic nRF52 | `nrfx_nvmc_words_write` / `nrfx_wdt_init` / 取 APP 向量后跳转 | R1 R2 R3 R4 R6 R8 R12 | 全中（**51 分**），且不误报 R7 |
-| ESP-IDF | `esp_partition_write` / `esp_task_wdt_init` / `while(!rx){}` | R4 R6 R8 R14 | 全中，且**不误报** R1/R2/R3 |
-| RISC-V（CH32V） | `csrw mtvec` / `FLASH_Program` | R2 R3 R4 R8 R12 | 全中，`csrw mtvec` 被认作向量表重定位 → **不报 R1** |
-| GD32（FMC） | `fmc_page_erase(0x08008100)` / `fmc_word_program` | R4 R5 R7 R11 | 全中 |
-
-### 四、框架层（Arduino / ESP8266）验证
-
-框架层是早先完全漏掉的维度——**同一颗 ESP32，Arduino 写法与 ESP-IDF 写法命名词汇毫无重叠**。
-同样用"自写故意写坏的样本"去撞（两份草图各自端到端跑引擎）：
-
-| 样本 | 修复前 | 修复后 |
-|---|---|---|
-| 坏·Arduino-ESP32 HTTP OTA（`Update.begin/write/end` 返回值全不查、`ESP.wdtDisable()` 关了不管、无回滚、写完直接 `ESP.restart()`） | **99 分**，仅 1 条低危 | **82 分**，命中 R8 R9 R10 R11 R13 R15 |
-| 好·同场景成熟写法（返回值必查 + `millis()` 超时护栏 + `Update.rollBack()` + `Preferences` 启动计数） | 100 分 | **96 分**（仅 R9——该草图**确实**没做防降级版本比较，属实） |
-| 纯 `ArduinoOTA` 草图（`setup` 里 `begin`、`loop` 里 `handle`） | 100 分（**连 OTA 语境都判不出来，整套规则静默不触发**） | **99 分**（已正确判为 OTA 语境；仅 R12 无进度输出） |
-| AVR（Uno）无 OTA 草图 | 100 分 | 100 分（**正确的不适用**：AVR 没有自升级代码） |
-
-修复前那三个 99 / 100 / 100 正是这次要修的核心问题：**坏草图与好草图只差 1 分，等于没有鉴别力**。
-
-**结论**：
-
-- 成熟工程不会被误报刷屏（MCUboot / wolfBoot / Adafruit / ESP-IDF / Zephyr / mbed 全 100，或 97–98 的"待人工确认"）
-- 官方 IAP 例程里的**真隐患被抓住**——ST 的 IAP 例子确实是「跳转三件套缺两件」，这不是误报，而是很多量产项目照抄它翻车的原因
-- 仅有的"噪声"是跨文件分工产生的几条低危【需人工确认】，属可接受代价
-- 纯自测不能算证据：首轮 102 项测试全绿时仍有 2 处真实误报；124 项全绿时，**跨平台召回其实是坏的**——`is_ota_ctx` 用了 `\b`，而真实代码里 `esp_ota_write` / `nrf_dfu_` 这类下划线前缀写法全都匹配不上，导致整套升级规则**静默不触发**（得出假的 100 分）。是这轮「拿四个平台的坏样本去撞」才逼出来的
-- **同一个坑有第二个变体**：上一轮修的是"下划线前缀"（`esp_ota_write`），修完 140 项测试全绿，看起来干净了；但 **Arduino 侧其实完全没被覆盖**——`ArduinoOTA` 里 `OTA` 的前一字符是字母 `o`（**驼峰前缀**），同一套边界判定照样拒绝，纯 ArduinoOTA 草图连 OTA 语境都判不出来。**词边界不能只防一种形态**，这是拿 Arduino 坏样本去撞才现形的
-- **框架层不是"架构层"的子集**：ESP-IDF 认得 ≠ Arduino 认得。命名族要按「架构 × 厂商 HAL × **框架层** × 语言风格（下划线/驼峰/点号）」多维切分，少一个维度就等于漏一块
-
-## 镜像头格式（64 字节，小端）
-
-| 偏移 | 类型 | 字段 | 说明 |
-|---|---|---|---|
-| 0 | u32 | magic | `0x50555746`（小端存储即 ASCII "FWUP"） |
-| 4 | u16 | header_ver | 头格式版本，当前 1 |
-| 6 | u16 | hw_id | 硬件标识，防串板 |
-| 8 | u32 | fw_ver | `major<<16 \| minor<<8 \| patch` |
-| 12 | u32 | load_addr | 镜像加载地址 |
-| 16 | u32 | image_size | 镜像字节数 |
-| 20 | u32 | image_crc | 镜像 CRC32 |
-| 24 | u32 | header_crc | 头自身 CRC32（计算时该字段置 0） |
-| 28 | u32 | timestamp | 打包 UTC 时间戳 |
-| 32 | u32 | flags | bit0=强制升级 bit1=允许降级 |
-| 36 | u8[28] | reserved | 保留，全 0 |
-
-注意：MCU 侧解析**不要用 `sizeof(ota_image_header_t)`** 做长度校验（结构体对齐会变），用 `OTA_HEADER_SIZE`（64）。
-
-## 输出
-
-审计 JSON：`summary{high,medium,low,total}` + `issues[]{rule_id,severity,line,title,description,suggestion}` + `notes[]{line,note}`（不计分的提示）+ `score`（100 起，高危-8/中危-4/低危-1）+ `signals`（文件级信号，便于二次开发）。`--dir` 模式额外含 `top5_files` 与整体 `score`；`--html` 时 JSON 中 `html_report` 指向报告文件（报告里"提示"单独一块，不混进问题表）。
-
-打包 JSON：`package/package_size/image/image_size/load_addr/fw_version/hw_id/image_crc32`。
-
 ## 可靠性与已知边界
 
 - **190 项测试断言**（145 审计 + 45 工具，tests/）全部通过，每条规则配正反例；含「写法规范的 bootloader 应零命中」的防误报底线测试，以及从真实开源代码暴露的写法形态固化成的回归用例（向量表初始化不算跳转、HAL 函数定义不报 R11、宏里的 flash 写不报 R11、菜单/LED 反馈算进度输出、跨文件降级正反例、**Nordic/ESP-IDF/RISC-V/GD32 四个平台的召回用例**、**Arduino/ESP8266 框架层的 26 条用例**——含"坏草图必须比好草图低 10 分以上"的鉴别力断言）
@@ -276,9 +178,15 @@ embedded-ota-toolkit/
 ├── ota_audit.py            # 审计引擎（15 条规则 + 提示 + HTML 报告）
 ├── ota_tool.py             # 工具集（crc/layout/pack/verify）
 ├── references/
-│   ├── CHANGELOG.md
-│   └── ota-checklist.md    # 人工自检清单（上板前过一遍）
+│   ├── references/CHANGELOG.md
+│   └── references/ota-checklist.md    # 人工自检清单（上板前过一遍）
 └── tests/
-    ├── test_ota_audit.py
-    └── test_ota_tool.py
+    ├── tests/test_ota_audit.py
+    └── tests/test_ota_tool.py
 ```
+
+## 版本记录
+
+| 版本 | 日期 | 变更 |
+|---|---|---|
+| 1.3.0 | 2026-12-02 | 拆册：SKILL.md 23.9KB → 14.4KB，15 条审计规则与判定口径进 A、规则证据基础进 B、64 字节包头格式进 C，主文档加「按任务读哪册」路由；补上架平台字段与 README 五要素 |
