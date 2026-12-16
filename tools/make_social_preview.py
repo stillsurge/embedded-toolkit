@@ -124,7 +124,7 @@ def build():
 
     # 副标题
     d.text((MARGIN, 286),
-           "给 AI 编程助手的 15 个技能 —— 查寄存器、验写入、排故障、审代码、调 PID",
+           "给 AI 编程助手的 34 个技能 —— 查寄存器、验写入、排故障、审代码、控电机",
            font=font("msyh.ttc", 23), fill=TEXT_SUB, anchor="ls")
 
     draw_terminal(base, (MARGIN, 330, MARGIN + 848, 542), [
@@ -136,7 +136,7 @@ def build():
 
     # 底部能力行
     d.text((MARGIN, 590),
-           "15 skills   ·   offline   ·   zero third-party deps   ·   python 3.10+",
+           "34 skills   ·   offline   ·   optional deps   ·   python 3.10+",
            font=font("consola.ttf", 16), fill=(124, 138, 154), anchor="ls")
 
     return base.convert("RGB")
