@@ -7,7 +7,7 @@
 
 ## 一、这个仓库是什么
 
-**一句话**：给 AI 编程助手用的嵌入式技能包，15 个技能，离线运行，零第三方运行时依赖。
+**一句话**：给 AI 编程助手用的嵌入式技能包，34 个技能，离线运行，默认零第三方运行时依赖。
 
 **它不是**：开发仓库、版本管理仓库、备份仓库。它是**分发渠道**——clone 下来的人默认拿到的是
 能直接装、直接跑的成品。所以任何推送到 `main` 都等于对外发布，没有"先传上去回头再改"这一说。
@@ -28,9 +28,13 @@
 | 编码与审查 | 5 | 代码生成、驱动模板、C/C++ 审查（27 条规则）、寄存器写入审计、PCB 自查 |
 | 调试与升级 | 3 | 故障诊断（11 棵树 69 节点）、OTA 防砖、FPGA 仿真 |
 | 测试与调参 | 2 | 出厂测试方案、电机 PID 调参 |
+| 工程治理与联调 | 6 | AI 协作治理、Keil MDK 构建排障、硬件联调接线排障、硬件工具安全隔离、HardFault 真机验证、静默工具链失败诊断 |
+| 电机控制 | 11 | 高级控制、代码生成、效率地图、参数辨识、机械与反馈侧、功率级、振铃与缓冲、选型、热设计、类型计算、相电流波形判读 |
+| 波形与图纸工具 | 2 | 逻辑分析仪波形离线解码、CAD 图纸转换 |
 
-规模：211 个文件 / 2.17 MB；14 个技能零第三方依赖，`schematic-reader` 的可选依赖 `pymupdf`
-缺失时只提示不静默安装。
+规模：367 个文件 / 3.38 MB；31 个技能零第三方依赖；`schematic-reader`（可选 `PyMuPDF`）、
+`embedded-waveform-decode`（可选 `numpy`）与 `cad-drawing-convert`（按子命令按需安装 CAD / PDF 库）
+的可选依赖在各自技能根 `requirements.txt` 声明。
 
 ### 和本地开发副本的关系
 
@@ -82,7 +86,7 @@ CHANGELOG.md             仓库层面变更记录（对外发布视角）
 MAINTAINING.md           本文件，给维护者看
 LICENSE                  MIT
 requirements-dev.txt     仅开发用：pytest + Pillow（Pillow 只为生成社交预览图）
-skills/<技能名>/          15 个技能，每个一个目录
+skills/<技能名>/          34 个技能，每个一个目录
   SKILL.md               必需。frontmatter + 给 Agent 读的指令
   README_安装说明.md      可选。给人读的介绍（商品页文案）
   scripts/               入口脚本；带 etk_core 副本的技能会有 scripts/etk_core/
@@ -360,7 +364,7 @@ python tools/make_social_preview.py          # 生成社交预览图（需要 Pi
 python tools/knowledge_bench.py              # 触发评测
 
 # 本地验证某个技能能装
-npx --yes skills add . --list                # 应列出 15 个
+npx --yes skills add . --list                # 应列出 34 个
 
 # 打包往外发
 git archive --format=zip --prefix=embedded-toolkit/ -o /tmp/etk.zip HEAD

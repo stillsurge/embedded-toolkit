@@ -4,14 +4,14 @@
 [![release](https://img.shields.io/github/v/release/stillsurge/embedded-toolkit?label=release)](https://github.com/stillsurge/embedded-toolkit/releases)
 [![license](https://img.shields.io/github/license/stillsurge/embedded-toolkit)](LICENSE)
 [![python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
-[![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](#设计原则)
+[![dependencies](https://img.shields.io/badge/dependencies-stdlib%20%2B%20optional-brightgreen)](#设计原则)
 
-给 AI 编程助手用的嵌入式技能包，15 个技能，装完就能用，不联网、不装包。
+给 AI 编程助手用的嵌入式技能包，34 个技能，装完就能用，多数不联网、不装包。
 
 模型会把不存在的位名编得很像真的（`USART_CR1_XXX`）、把超位宽的值算得很自信、在没开时钟的时候
 就写寄存器。这三类错误编译都能过，上板才发现外设不动，回头查往往是一下午。
 
-这 15 个技能把"查证"做成命令：结论离线算出，每条带 `source`（文件 / 设备 / 版本）与 `label`
+这 34 个技能把"查证"做成命令：结论离线算出，每条带 `source`（文件 / 设备 / 版本）与 `label`
 （证据等级）。**AI 负责写得快，工具箱负责验得对。**
 
 ```bash
@@ -28,7 +28,7 @@ USART1.CR1  地址 0x40013800  偏移 0x00  宽度 32 位  访问 read-write  �
 
 ## 技能清单
 
-按固件工程阶段分四组。命令、实测记录、已知边界在 [`docs/skills/`](docs/skills/) 各页。
+按固件工程阶段分组。命令、实测记录、已知边界在 [`docs/skills/`](docs/skills/) 各页。
 
 ### 设计与选型
 
@@ -65,8 +65,43 @@ USART1.CR1  地址 0x40013800  偏移 0x00  宽度 32 位  访问 read-write  �
 | **产品出厂测试方案**<br>`embedded-production-test` | 按板型与规格生成产线测试规范，含电流上下限、节拍、老化温循 | 1.2.0 |
 | **电机PID调参器**<br>`motor-pid-tuner` | 电流 / 速度 / 位置环参数计算，含 ZN 整定、离散化、抗饱和、死区补偿 | 2.0.2 |
 
-> 驱动本机工具链的技能（Keil / J-Link / OpenOCD / 串口 / CAN）不在这里，用
-> [`zhinkgit/embeddedskills`](https://github.com/zhinkgit/embeddedskills)（MIT）。两者不重叠，可以同时装。
+### 工程治理与联调
+
+| 技能 | 一句话 | 版本 |
+|---|---|---|
+| **嵌入式AI协作治理器**<br>`embedded-ai-governance` | 规则文件派生、组件清单、接口契约、越层依赖检查与评审检查表 | 1.0.6 |
+| **Keil MDK 构建与链接**<br>`embedded-keil-build` | 分散加载文件、GCC 转 AC6 差异、优化等级与烧录失败排障 | 1.1.0 |
+| **硬件联调接线与排障**<br>`embedded-wiring-diagnosis` | 下载器 / 串口 / I2C / SPI / USB / CAN 接线与上电前取证排障 | 1.1.0 |
+| **硬件工具安全隔离**<br>`hw-tool-safety-isolation` | 会给硬件施压的工具加默认隔离、限流限压与强制检查 | 1.1.0 |
+| **MCU 故障注入真机验证**<br>`mcu-hardfault-live-verify` | HardFault 故障注入、异常寄存器抓取与出错函数反查 | 1.1.0 |
+| **静默工具链失败诊断**<br>`silent-toolchain-failure-diagnosis` | 工具装了却没输出 / 命令被拦 / 宿主不回显的取证与诊断 | 1.1.2 |
+
+### 电机控制
+
+| 技能 | 一句话 | 版本 |
+|---|---|---|
+| **电机控制高级策略**<br>`motor-advanced-control` | MTPA、电压 / 电流极限圆、弱磁、无感观测器增益与保护阈值 | 1.2.1 |
+| **电机控制代码生成套件**<br>`motor-codegen-suite` | 电机控制代码生成、SVPWM 数值、定点化与平台适配 | 1.2.3 |
+| **电机效率地图**<br>`motor-efficiency-map` | 损耗模型估算或实测 CSV 拟合的效率地图与工况查询 | 1.1.1 |
+| **电机参数辨识与验证**<br>`motor-identification` | 直流法 / 交流注入 / 反电动势 / 加减速法测参并校验自洽 | 1.2.1 |
+| **电机机械与反馈侧计算**<br>`motor-mechatronics-calc` | 双惯量谐振、陷波、编码器分辨率、霍尔表与电角度对齐 | 1.0.0 |
+| **功率级选型计算**<br>`motor-powerstage-design` | 母线电容、制动电阻、采样窗口与 MOS 耐压选型 | 1.2.1 |
+| **开关节点振铃与缓冲设计**<br>`motor-ringing-analysis` | 振铃电压裕度、寄生电感、RC 缓冲与栅极驱动档位取舍 | 1.0.0 |
+| **电机本体选型计算**<br>`motor-selection-calc` | 电气频率、KV / Kt / Ke、惯量折算与所需功率 | 1.0.1 |
+| **电机驱动热设计**<br>`motor-thermal-design` | 导通 / 开关 / 反向恢复损耗与结温估算 | 1.0.0 |
+| **常见电机类型计算**<br>`motor-type-calc` | 有刷 / 步进 / 感应电机的转速、转矩、步距角与滑差 | 1.0.1 |
+| **电机相电流波形判读**<br>`motor-waveform-analyze` | 相电流 DFT、THD、谐波、直流偏置与采样间隔校验 | 1.0.0 |
+
+### 波形与图纸工具
+
+| 技能 | 一句话 | 版本 |
+|---|---|---|
+| **波形离线判读**<br>`embedded-waveform-decode` | 逻辑分析仪 VCD / CSV / .sr 离线解码 UART / I2C / SPI，输出帧表与判据 | 1.0.5 |
+| **CAD 图纸转换**<br>`cad-drawing-convert` | DXF / DWG 转 PDF 白底黑线，PDF / Office / 图片互转与合并拆分 | 1.1.4 |
+
+> 直接驱动本机调试器 / 烧录器（J-Link / OpenOCD / 串口 / CAN）执行的技能不在这里，用
+> [`zhinkgit/embeddedskills`](https://github.com/zhinkgit/embeddedskills)（MIT）。静态构建排障
+> `embedded-keil-build` 与硬件接线排障 `embedded-wiring-diagnosis` 属于本仓库。两者不重叠，可以同时装。
 
 ## 安装
 
@@ -124,8 +159,11 @@ Copy-Item -Recurse "$HOME\.codebuddy\skills\embedded-*" "$HOME\.workbuddy\skills
 
 ### 依赖
 
-14 个技能只用 Python 3.10+ 标准库，无需 `pip install`。`schematic-reader` 解析 PDF 文本层时
-可选 `PyMuPDF`（技能根有 `requirements.txt`，不加 `--install-pymupdf` 时只提示不安装）。
+31 个技能只用 Python 3.10+ 标准库，无需 `pip install`。
+
+- `schematic-reader`：解析 PDF 文本层时可选 `PyMuPDF`（技能根 `requirements.txt`，不加 `--install-pymupdf` 时只提示不安装）。
+- `embedded-waveform-decode`：`numpy` 为可选加速，缺失时自动回退纯 Python（技能根 `requirements.txt`）。
+- `cad-drawing-convert`：按子命令按需安装 CAD / PDF 库（`ezdxf`、`PyMuPDF`、`pypdf`、`reportlab` 等）；缺依赖时脚本提示 `pip install`，技能根 `requirements.txt` 有完整清单。
 
 所有技能**不联网**、**不执行用户代码**，也不依赖本机烧录器 / 调试器。
 
@@ -241,7 +279,7 @@ embedded-debug-trees / embedded-timing-calc 查询，再依据查询结果回答
 
 ## 设计原则
 
-- **零运行时依赖**：只使用 Python 3.10+ 标准库。
+- **默认零运行时依赖**：31 个技能只用 Python 3.10+ 标准库；3 个技能的可选依赖均在各自 `requirements.txt` 声明，缺省自动回退或按命令提示安装。
 - **离线**：不联网，不调用任何外部 API。
 - **只读**：不修改用户项目文件，写出只发生在 `--out` 指定的路径。
 - **不执行被检查的代码**：审计器只做词法分析，不 `eval`、不运行用户代码。

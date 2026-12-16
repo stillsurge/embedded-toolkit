@@ -32,7 +32,7 @@ STDLIB_ALLOWED = {
     "hashlib", "json", "math", "os", "re", "sys", "tempfile", "time", "typing", "xml",
 }
 LOCAL_PACKAGES = {"etk_core"}  # 随技能分发的本地核心库，不是第三方依赖
-LOCAL_SKILL_MODULES = {"cscan", "crules"}  # 核验器技能内的本地模块
+LOCAL_SKILL_MODULES = {"cscan", "crules", "etk_evidence"}  # 随技能分发的本地模块
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.MULTILINE)
 MIN_POSITIVE = 20
@@ -214,7 +214,7 @@ def check_stdlib():
             for name in names:
                 if name in _stdlib_names() or name in LOCAL_PACKAGES \
                         or name in LOCAL_SKILL_MODULES or name in local_mods \
-                        or name in declared:
+                        or name.lower() in declared:
                     continue
                 issues.append("%s：运行时引入了未声明的第三方模块 %s（标准库之外需在技能根 requirements.txt 声明）"
                               % (os.path.relpath(path, ROOT), name))
