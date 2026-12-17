@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "embedded-toolkit",
+  "version": "1.7.2",
+  "description": "Embedded engineering toolkit: 34 offline skills covering MCU register lookup and verification, timing calculation, schematic reading, PCB review, OTA safety, FPGA simulation, C/C++ review, motor control, and hardware debugging. Most skills have zero third-party dependencies; conclusions include sources.",
+  "author": {
+    "name": "fangcun",
+    "url": "https://github.com/stillsurge"
+  },
+  "homepage": "https://github.com/stillsurge/embedded-toolkit",
+  "repository": "https://github.com/stillsurge/embedded-toolkit",
+  "license": "MIT",
+  "keywords": [
+    "embedded",
+    "mcu",
+    "firmware",
+    "code-review",
+    "register",
+    "debug",
+    "pid",
+    "ota",
+    "pcb",
+    "motor-control"
+  ]
+}

@@ -6,6 +6,13 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.7.2] - 2026-12-17
+
+### 变更
+
+- 新增仓库根 `plugin.json`（Agent Plugins v1.0.0 清单），供 GitHub Copilot CLI 及支持 Agent Plugins 规范的客户端识别本仓库插件；同时保留 `.claude-plugin/plugin.json`（Claude Code）与 `.codex-plugin/plugin.json`（Codex）。
+- 同步 `.claude-plugin/plugin.json` 与 `.codex-plugin/plugin.json` 聚合版本到 1.7.2。技能内容与各技能版本未改动。
+
 ## [1.7.1] - 2026-12-17
 
 ### 变更

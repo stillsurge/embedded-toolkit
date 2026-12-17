@@ -1,6 +1,6 @@
 {
   "name": "embedded-toolkit",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "嵌入式开发工具箱：34 个离线运行的嵌入式技能，覆盖寄存器查询与写入核验、时序计算、外设避坑、原理图识别、PCB 自查、故障诊断、OTA、FPGA 仿真、Keil 构建、代码生成与审查、电机控制、出厂测试与波形解码。",
   "author": {
     "name": "fangcun"
