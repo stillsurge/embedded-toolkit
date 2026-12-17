@@ -1,0 +1,20 @@
+{
+  "name": "embedded-toolkit",
+  "interface": {
+    "displayName": "Embedded Toolkit"
+  },
+  "plugins": [
+    {
+      "name": "embedded-toolkit",
+      "source": {
+        "source": "local",
+        "path": "."
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

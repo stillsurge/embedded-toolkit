@@ -151,6 +151,13 @@ Copy-Item -Recurse "$HOME\.codebuddy\skills\embedded-*" "$HOME\.workbuddy\skills
 /plugin install embedded-toolkit@embedded-toolkit
 ```
 
+### Codex 插件市场
+
+```bash
+codex plugin marketplace add stillsurge/embedded-toolkit
+codex plugin add embedded-toolkit@embedded-toolkit
+```
+
 ### 不用 CLI
 
 从 [Releases](https://github.com/stillsurge/embedded-toolkit/releases) 下 zip：整包是

@@ -6,6 +6,14 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.7.1] - 2026-12-17
+
+### 变更
+
+- 补齐 Claude Code 插件目录图标（`.claude-plugin/icon.png`，1024×1024），`claude plugin validate . --strict --profile directory` 通过。
+- 新增 Codex 插件市场清单：`.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json`，支持 `codex plugin marketplace add stillsurge/embedded-toolkit` 与 `codex plugin add embedded-toolkit@embedded-toolkit`；本地隔离环境安装实测通过。
+- README 增加 Codex 插件市场安装说明。技能内容与版本均未改动。
+
 ## [1.7.0] - 2026-12-16
 
 ### 变更
