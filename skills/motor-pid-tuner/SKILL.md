@@ -8,10 +8,7 @@ metadata:
   version: "2.0.2"
   display_name: "电机 PI 参数整定"
   display_name_en: "Motor PI/PID Tuner"
-  examples_zh:
-  - "这个电机电流环 PI 该给多少"
-  - "速度环一加速就震荡"
-  - "阶跃响应超调 30%，怎么调"
+  examples_zh: "这个电机电流环 PI 该给多少；速度环一加速就震荡；阶跃响应超调 30%，怎么调"
 ---
 # 电机PID调参器 2.0.0
 

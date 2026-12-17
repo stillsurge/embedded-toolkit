@@ -8,10 +8,7 @@ metadata:
   version: "1.11.5"
   display_name: "寄存器位域查询"
   display_name_en: "Register and Bitfield Lookup"
-  examples_zh:
-  - "TIM3 的 CR1 有哪些位"
-  - "地址 0x40000400 是哪个外设"
-  - "我要把 PSC 设成 71，CR1 该写多少"
+  examples_zh: "TIM3 的 CR1 有哪些位；地址 0x40000400 是哪个外设；我要把 PSC 设成 71，CR1 该写多少"
 ---
 # 嵌入式寄存器查询器
 

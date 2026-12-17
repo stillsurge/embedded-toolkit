@@ -8,10 +8,7 @@ metadata:
   version: "1.1.4"
   display_name: "嵌入式时序计算器"
   display_name_en: "Embedded Timing Calculator"
-  examples_zh:
-  - "72MHz 下 115200 波特率 BRR 填多少"
-  - "I2C 400k 用多大上拉电阻"
-  - "3.7V 2000mAh 电池能撑多久"
+  examples_zh: "72MHz 下 115200 波特率 BRR 填多少；I2C 400k 用多大上拉电阻；3.7V 2000mAh 电池能撑多久"
 ---
 # 嵌入式时序计算器
 

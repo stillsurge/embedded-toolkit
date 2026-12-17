@@ -8,10 +8,7 @@ metadata:
   version: "1.1.0"
   display_name: "原理图网表解析"
   display_name_en: "Schematic Netlist Reader"
-  examples_zh:
-  - "这个网络都连到哪几个脚"
-  - "图纸上哪些器件没贴"
-  - "BOM 和原理图的位号对得上吗"
+  examples_zh: "这个网络都连到哪几个脚；图纸上哪些器件没贴；BOM 和原理图的位号对得上吗"
 ---
 # 原理图识别器（schematic-reader）
 

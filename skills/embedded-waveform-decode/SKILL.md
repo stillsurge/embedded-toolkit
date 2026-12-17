@@ -8,10 +8,7 @@ metadata:
   version: "1.0.5"
   display_name: "波形离线判读"
   display_name_en: "Offline Waveform Decoder"
-  examples_zh:
-  - "逻辑分析仪抓的 I2C 波形，从机一直 NACK，帮我看看"
-  - "SPI 读回来全是 0xFF，是 CPOL/CPHA 配错了吗"
-  - "串口收到的都是乱码，波特率实际是多少"
+  examples_zh: "逻辑分析仪抓的 I2C 波形，从机一直 NACK，帮我看看；SPI 读回来全是 0xFF，是 CPOL/CPHA 配错了吗；串口收到的都是乱码，波特率实际是多少"
 ---
 # 波形离线判读
 

@@ -7,10 +7,7 @@ metadata:
   version: "1.2.3"
   display_name: "电机控制代码生成"
   display_name_en: "Motor Control Codegen Suite"
-  examples_zh:
-  - "αβ 电压 12∠30°，24V 母线占空比多少"
-  - "生成 24V 的七段式 SVPWM 代码"
-  - "Q 格式定点化怎么算"
+  examples_zh: "αβ 电压 12∠30°，24V 母线占空比多少；生成 24V 的七段式 SVPWM 代码；Q 格式定点化怎么算"
 ---
 # 电机控制代码生成
 

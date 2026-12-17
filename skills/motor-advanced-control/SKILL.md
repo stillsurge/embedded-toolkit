@@ -7,10 +7,7 @@ metadata:
   version: "1.2.1"
   display_name: "电机控制高级策略"
   display_name_en: "Motor Advanced Control"
-  examples_zh:
-  - "IPMSM 的 MTPA 电流怎么分配"
-  - "48V 母线这台电机基速多少、最高能转到多少"
-  - "滑模观测器增益怎么算"
+  examples_zh: "IPMSM 的 MTPA 电流怎么分配；48V 母线这台电机基速多少、最高能转到多少；滑模观测器增益怎么算"
 ---
 # 电机控制高级策略
 

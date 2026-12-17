@@ -7,10 +7,7 @@ metadata:
   version: "1.1.0"
   display_name: "MCU 故障注入真机验证"
   display_name_en: "MCU Hardware Fault Injection Verification"
-  examples_zh:
-  - "在真板上故意触发一次 HardFault，抓 CFSR 看是哪类错误"
-  - "想知道出错时压栈的 PC 指向哪个函数"
-  - "验证一下排障流程在真实硅片上能不能跑通"
+  examples_zh: "在真板上故意触发一次 HardFault，抓 CFSR 看是哪类错误；想知道出错时压栈的 PC 指向哪个函数；验证一下排障流程在真实硅片上能不能跑通"
 ---
 # MCU 故障注入真机验证
 

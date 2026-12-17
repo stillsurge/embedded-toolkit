@@ -8,10 +8,7 @@ metadata:
   version: "1.1.0"
   display_name: "元器件选型避坑指南"
   display_name_en: "Component Selection Pitfall Guide"
-  examples_zh:
-  - "网上买的 SHT30 便宜一半，怎么判断是不是假货"
-  - "STM32F103 缺货，有没有不用改板的替代"
-  - "这个 LDO 标称 3.3V，带载就掉到 3.0V，正常吗"
+  examples_zh: "网上买的 SHT30 便宜一半，怎么判断是不是假货；STM32F103 缺货，有没有不用改板的替代；这个 LDO 标称 3.3V，带载就掉到 3.0V，正常吗"
 ---
 # 元器件选型避坑指南
 

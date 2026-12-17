@@ -8,10 +8,7 @@ metadata:
   version: "1.1.3"
   display_name: "嵌入式 C 模块代码生成"
   display_name_en: "Embedded C Module Generator"
-  examples_zh:
-  - "给我一个 256 字节串口环形缓冲"
-  - "写个 RS485 收发模块，带方向控制"
-  - "来个软件 I2C 驱动，GPIO 模拟"
+  examples_zh: "给我一个 256 字节串口环形缓冲；写个 RS485 收发模块，带方向控制；来个软件 I2C 驱动，GPIO 模拟"
 ---
 # 嵌入式代码生成器
 

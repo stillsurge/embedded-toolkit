@@ -8,10 +8,7 @@ metadata:
   version: "1.2.0"
   display_name: "产线测试规范生成"
   display_name_en: "Production Test Spec Generator"
-  examples_zh:
-  - "帮我出个小批量试产的测试规范"
-  - "带电池和无线的手环，产线要多测什么"
-  - "这批货的不良率多少算该停线"
+  examples_zh: "帮我出个小批量试产的测试规范；带电池和无线的手环，产线要多测什么；这批货的不良率多少算该停线"
 ---
 # 产品出厂测试方案（embedded-production-test）
 

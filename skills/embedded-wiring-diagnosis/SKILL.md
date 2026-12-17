@@ -7,10 +7,7 @@ metadata:
   version: "1.1.0"
   display_name: "嵌入式接线排障"
   display_name_en: "Embedded Wiring Diagnosis"
-  examples_zh:
-  - "SWD 下载器连不上板子，提示 no target connected"
-  - "串口日志全是乱码，波特率也调过了"
-  - "I2C 读 WHO_AM_I 一直返回 0xFF"
+  examples_zh: "SWD 下载器连不上板子，提示 no target connected；串口日志全是乱码，波特率也调过了；I2C 读 WHO_AM_I 一直返回 0xFF"
 ---
 # 嵌入式接线排障
 

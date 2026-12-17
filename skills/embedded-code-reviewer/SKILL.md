@@ -8,10 +8,7 @@ metadata:
   version: "1.2.0"
   display_name: "嵌入式代码审查"
   display_name_en: "Embedded C/C++ Code Reviewer"
-  examples_zh:
-  - "帮我审一下这个中断服务函数"
-  - "这段代码能过 MISRA 吗"
-  - "固件偶尔跑飞，先审一遍代码"
+  examples_zh: "帮我审一下这个中断服务函数；这段代码能过 MISRA 吗；固件偶尔跑飞，先审一遍代码"
 ---
 # 嵌入式代码审查
 

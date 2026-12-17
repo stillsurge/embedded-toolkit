@@ -7,10 +7,7 @@ metadata:
   version: "1.0.1"
   display_name: "电机本体选型计算"
   display_name_en: "Motor Body Selection Calculator"
-  examples_zh:
-  - "7 对极 3000rpm 电气频率多少"
-  - "1500KV 电机 Kt 是多少"
-  - "负载惯量 0.01 减速比 5 惯量比合不合适"
+  examples_zh: "7 对极 3000rpm 电气频率多少；1500KV 电机 Kt 是多少；负载惯量 0.01 减速比 5 惯量比合不合适"
 ---
 # 电机本体选型计算
 

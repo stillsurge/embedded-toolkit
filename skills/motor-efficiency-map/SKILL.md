@@ -7,10 +7,7 @@ metadata:
   version: "1.1.1"
   display_name: "电机效率地图"
   display_name_en: "Motor Efficiency Map"
-  examples_zh:
-  - "没有台架数据，能给个效率地图吗"
-  - "400V 母线下这张效率地图哪些点到不了"
-  - "我测的工况点 CSV，帮我整理成效率地图"
+  examples_zh: "没有台架数据，能给个效率地图吗；400V 母线下这张效率地图哪些点到不了；我测的工况点 CSV，帮我整理成效率地图"
 ---
 # 电机效率地图
 
@@ -78,7 +75,7 @@ P_stray = stray_ratio × P_in              杂散损耗典型 1-3%
 
 ## 与第三方数据集的关系
 
-[效率地图来源与授权边界](../motor-control-fundamentals/references/efficiency-map-sources.md) 记录了找到但**不能打包**的数据集（CREATOR CC BY-NC-ND、国家数据中心需盖章、IEEE DataPort 需权限）。本技能**不嵌入任何数据文件**——公式自己推、参数用户给、数据用户自己的，授权问题为零。
+[效率地图来源与授权边界](references/efficiency-map-sources.md) 记录了找到但**不能打包**的数据集（CREATOR CC BY-NC-ND、国家数据中心需盖章、IEEE DataPort 需权限）。本技能**不嵌入任何数据文件**——公式自己推、参数用户给、数据用户自己的，授权问题为零。
 
 ## 复核命令
 

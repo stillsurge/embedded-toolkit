@@ -8,10 +8,7 @@ metadata:
   version: "1.3.0"
   display_name: "PCB 布局自查"
   display_name_en: "PCB Layout Review"
-  examples_zh:
-  - "板子打回来 EMC 过不了，布局要查什么"
-  - "帮我过一遍 PCB 布局自查"
-  - "带 BLE 的板子，天线区域要注意什么"
+  examples_zh: "板子打回来 EMC 过不了，布局要查什么；帮我过一遍 PCB 布局自查；带 BLE 的板子，天线区域要注意什么"
 ---
 # PCB 布局自查清单（hw-pcb-review）
 

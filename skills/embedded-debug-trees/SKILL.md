@@ -8,10 +8,7 @@ metadata:
   version: "1.4.2"
   display_name: "MCU 故障排查决策树"
   display_name_en: "MCU Fault Diagnosis Trees"
-  examples_zh:
-  - "板子上电就复位，反复重启"
-  - "I2C 读不到从机，返回超时"
-  - "低功耗模式睡着之后叫不醒"
+  examples_zh: "板子上电就复位，反复重启；I2C 读不到从机，返回超时；低功耗模式睡着之后叫不醒"
 ---
 # 嵌入式故障诊断器
 

@@ -8,10 +8,7 @@ metadata:
   version: "1.3.0"
   display_name: "OTA 升级防砖审计"
   display_name_en: "OTA Upgrade Brick-Proof Toolkit"
-  examples_zh:
-  - "升级完跳转过去就死机"
-  - "帮我规划下 Bootloader 和 App 的分区"
-  - "升级包里要不要加 CRC，加在哪一段"
+  examples_zh: "升级完跳转过去就死机；帮我规划下 Bootloader 和 App 的分区；升级包里要不要加 CRC，加在哪一段"
 ---
 # 嵌入式 OTA / Bootloader 升级工具包
 

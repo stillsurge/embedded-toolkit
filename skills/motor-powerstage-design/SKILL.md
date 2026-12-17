@@ -7,10 +7,7 @@ metadata:
   version: "1.2.1"
   display_name: "功率级选型计算"
   display_name_en: "Motor Power Stage Selection"
-  examples_zh:
-  - "母线纹波 5A、允许纹波 1V，电容至少多大"
-  - "48V 母线最大制动功率 200W，制动电阻选多大"
-  - "单电阻采样的最小窗口怎么算"
+  examples_zh: "母线纹波 5A、允许纹波 1V，电容至少多大；48V 母线最大制动功率 200W，制动电阻选多大；单电阻采样的最小窗口怎么算"
 ---
 # 功率级选型计算（L0/L1）
 

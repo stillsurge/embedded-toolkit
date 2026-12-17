@@ -8,10 +8,7 @@ metadata:
   version: "1.1.0"
   display_name: "FPGA 仿真工作台"
   display_name_en: "FPGA RTL Simulation Workbench"
-  examples_zh:
-  - "给我的状态机写个 testbench"
-  - "仿真全过，上板行为却不一样"
-  - "FIFO 的 tb 怎么写才能测到满和空"
+  examples_zh: "给我的状态机写个 testbench；仿真全过，上板行为却不一样；FIFO 的 tb 怎么写才能测到满和空"
 ---
 # FPGA 仿真工作台（embedded-fpga-sim）
 

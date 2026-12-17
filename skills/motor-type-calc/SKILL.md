@@ -7,10 +7,7 @@ metadata:
   version: "1.0.1"
   display_name: "常见电机类型计算"
   display_name_en: "Common Motor Type Calculator"
-  examples_zh:
-  - "12V 有刷电机带载 2A 转速多少"
-  - "50 齿步进电机步距角多少，1000Hz 转多快"
-  - "4 极 50Hz 感应电机同步转速和滑差"
+  examples_zh: "12V 有刷电机带载 2A 转速多少；50 齿步进电机步距角多少，1000Hz 转多快；4 极 50Hz 感应电机同步转速和滑差"
 ---
 # 常见电机类型计算
 

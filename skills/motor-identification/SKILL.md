@@ -7,10 +7,7 @@ metadata:
   version: "1.2.1"
   display_name: "电机参数辨识与验证"
   display_name_en: "Motor Parameter Identification"
-  examples_zh:
-  - "直流加 2V 测得 5A，相电阻多少"
-  - "查 2207 电机参数"
-  - "这组电机参数合不合理"
+  examples_zh: "直流加 2V 测得 5A，相电阻多少；查 2207 电机参数；这组电机参数合不合理"
 ---
 # 电机参数辨识与验证
 

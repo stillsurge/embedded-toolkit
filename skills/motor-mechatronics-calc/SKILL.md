@@ -7,10 +7,7 @@ metadata:
   version: "1.0.0"
   display_name: "电机机械与反馈侧计算"
   display_name_en: "Motor Mechatronics Calculator"
-  examples_zh:
-  - "电机加负载后抖，谐振频率是多少"
-  - "2500 线编码器 1ms 测速窗口分辨率够吗"
-  - "编码器零位怎么换算电角度"
+  examples_zh: "电机加负载后抖，谐振频率是多少；2500 线编码器 1ms 测速窗口分辨率够吗；编码器零位怎么换算电角度"
 ---
 # 电机机械与反馈侧计算
 

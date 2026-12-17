@@ -7,10 +7,7 @@ metadata:
   version: "1.0.0"
   display_name: "电机驱动热设计与损耗计算"
   display_name_en: "Motor Drive Thermal Design"
-  examples_zh:
-  - "24V 3A 20kHz 半桥损耗和结温算多少"
-  - "θJA 22.2 时 2.55W 功耗结温超不超"
-  - "反向恢复损耗怎么估"
+  examples_zh: "24V 3A 20kHz 半桥损耗和结温算多少；θJA 22.2 时 2.55W 功耗结温超不超；反向恢复损耗怎么估"
 ---
 # 电机驱动热设计与损耗计算
 

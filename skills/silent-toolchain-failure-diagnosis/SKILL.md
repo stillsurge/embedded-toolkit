@@ -7,10 +7,7 @@ metadata:
   version: "1.1.2"
   display_name: "工具链静默失败诊断"
   display_name_en: "Silent Toolchain Failure Diagnosis"
-  examples_zh:
-  - "编译显示成功，但烧进去的还是旧固件"
-  - "bin 文件大小和 map 对不上，像是少了一段"
-  - "增量编译后行为变了，全量重编又正常"
+  examples_zh: "编译显示成功，但烧进去的还是旧固件；bin 文件大小和 map 对不上，像是少了一段；增量编译后行为变了，全量重编又正常"
 ---
 # 静默工具链失败诊断
 

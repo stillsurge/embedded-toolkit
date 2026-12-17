@@ -7,10 +7,7 @@ metadata:
   version: "1.0.6"
   display_name: "嵌入式AI协作治理器"
   display_name_en: "Embedded AI Code Governance"
-  examples_zh:
-  - "团队里几个人用不同 AI 模型写嵌入式代码，怎么保证风格统一"
-  - "给项目加一套 AI 编码规则，自动同步到 Claude 和 Cursor"
-  - "检查代码有没有应用层越层调用 HAL 的情况"
+  examples_zh: "团队里几个人用不同 AI 模型写嵌入式代码，怎么保证风格统一；给项目加一套 AI 编码规则，自动同步到 Claude 和 Cursor；检查代码有没有应用层越层调用 HAL 的情况"
 ---
 # 嵌入式 AI 协作治理器
 

@@ -7,10 +7,7 @@ metadata:
   version: "1.0.0"
   display_name: "电机相电流波形判读"
   display_name_en: "Motor Phase Current Waveform Analyzer"
-  examples_zh:
-  - "这段相电流波形 THD 多少，死区补偿生效了吗"
-  - "5 次 7 次谐波大不大，是不是死区没补"
-  - "过零点一顿一顿的，帮我看波形"
+  examples_zh: "这段相电流波形 THD 多少，死区补偿生效了吗；5 次 7 次谐波大不大，是不是死区没补；过零点一顿一顿的，帮我看波形"
 ---
 # 电机相电流波形判读
 

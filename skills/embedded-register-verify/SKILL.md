@@ -8,10 +8,7 @@ metadata:
   version: "1.17.2"
   display_name: "寄存器写入核验"
   display_name_en: "Register Write Verifier"
-  examples_zh:
-  - "帮我核一下这段初始化代码的寄存器写得对不对"
-  - "AI 生成的驱动，寄存器配错了吗"
-  - "这个位是不是只读的，我写了会怎样"
+  examples_zh: "帮我核一下这段初始化代码的寄存器写得对不对；AI 生成的驱动，寄存器配错了吗；这个位是不是只读的，我写了会怎样"
 ---
 # 嵌入式寄存器写入审计器
 

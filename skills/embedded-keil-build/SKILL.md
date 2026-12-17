@@ -7,10 +7,7 @@ metadata:
   version: "1.1.0"
   display_name: "Keil MDK 构建与链接"
   display_name_en: "Keil MDK Build and Link"
-  examples_zh:
-  - "Keil 编译过了但下载不进去，提示 Flash Download failed"
-  - "换到 AC6 编译器后一堆报错，AC5 编译没事"
-  - "改了 .sct 分散加载文件，板子起不来了"
+  examples_zh: "Keil 编译过了但下载不进去，提示 Flash Download failed；换到 AC6 编译器后一堆报错，AC5 编译没事；改了 .sct 分散加载文件，板子起不来了"
 ---
 # Keil MDK 构建与链接
 

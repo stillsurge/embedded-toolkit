@@ -8,10 +8,7 @@ metadata:
   version: "1.1.4"
   display_name: "CAD图纸转换"
   display_name_en: "CAD Drawing Convert"
-  examples_zh:
-  - "把这份 DXF 图纸转成黑白 PDF，A4 横向"
-  - "这两个版本的图纸改了哪里"
-  - "把目录下所有 DXF 批量转 PDF 合并成交付包"
+  examples_zh: "把这份 DXF 图纸转成黑白 PDF，A4 横向；这两个版本的图纸改了哪里；把目录下所有 DXF 批量转 PDF 合并成交付包"
 ---
 # CAD 图纸转换
 

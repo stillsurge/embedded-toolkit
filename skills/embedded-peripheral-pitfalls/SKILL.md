@@ -8,10 +8,7 @@ metadata:
   version: "1.3.1"
   display_name: "MCU 外设配置避坑清单"
   display_name_en: "MCU Peripheral Configuration Pitfalls"
-  examples_zh:
-  - "定时器 PWM 输出频率不对"
-  - "ADC 采出来一直是 0"
-  - "DMA 串口只收到一次数据"
+  examples_zh: "定时器 PWM 输出频率不对；ADC 采出来一直是 0；DMA 串口只收到一次数据"
 ---
 # 嵌入式外设配置巡检器
 

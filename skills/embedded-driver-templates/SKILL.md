@@ -8,10 +8,7 @@ metadata:
   version: "1.1.0"
   display_name: "外设驱动模板库"
   display_name_en: "Peripheral Driver Templates"
-  examples_zh:
-  - "DS18B20 接哪个脚，初始化顺序是什么"
-  - "把 MPU6050 从 HAL 换到 GD32，要改哪里"
-  - "AT24C02 跨页写数据总丢，怎么用"
+  examples_zh: "DS18B20 接哪个脚，初始化顺序是什么；把 MPU6050 从 HAL 换到 GD32，要改哪里；AT24C02 跨页写数据总丢，怎么用"
 ---
 # 嵌入式驱动模板库 1.0.1
 

@@ -7,10 +7,7 @@ metadata:
   version: "1.1.0"
   display_name: "硬件工具安全隔离"
   display_name_en: "Hardware Tool Safety Isolation"
-  examples_zh:
-  - "给我的烧录脚本加个默认不真写 flash 的开关"
-  - "测试脚本会打开串口，怎么保证不碰别人正在用的口"
-  - "破坏性操作想加二次确认和操作留痕"
+  examples_zh: "给我的烧录脚本加个默认不真写 flash 的开关；测试脚本会打开串口，怎么保证不碰别人正在用的口；破坏性操作想加二次确认和操作留痕"
 ---
 # 硬件工具安全隔离
 

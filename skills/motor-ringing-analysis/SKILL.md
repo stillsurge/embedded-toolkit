@@ -7,10 +7,7 @@ metadata:
   version: "1.0.0"
   display_name: "开关节点振铃与缓冲设计"
   display_name_en: "Switch-Node Ringing Analysis"
-  examples_zh:
-  - "25V 的 MOS 振铃到 22V 会不会击穿"
-  - "100MHz 振铃、1nF 寄生电容，snubber 电阻选多少"
-  - "IDRIVE 调 10mA EMI 能过吗"
+  examples_zh: "25V 的 MOS 振铃到 22V 会不会击穿；100MHz 振铃、1nF 寄生电容，snubber 电阻选多少；IDRIVE 调 10mA EMI 能过吗"
 ---
 # 开关节点振铃与缓冲设计
 
