@@ -119,18 +119,18 @@ def test_bad_fixture_full_expectations(device):
     res = crules.Verifier(device).check_file("verify_bad.c", _read(VERIFY_BAD))
     counts = res["counts"]
     assert {k: counts[k] for k in ("writes", "report", "undetermined", "passed", "findings")} == {
-        "writes": 20, "report": 12, "undetermined": 3, "passed": 5, "findings": 13}
-    assert sum(counts["report_by_class"].values()) == 13
-    assert sum(counts["undetermined_by_category"].values()) == 3
+        "writes": 20, "report": 13, "undetermined": 6, "passed": 1, "findings": 15}
+    assert sum(counts["report_by_class"].values()) == 15
+    assert sum(counts["undetermined_by_category"].values()) == 10
     codes = sorted({f["class"] for f in res["findings"]})
-    assert codes == ["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E09", "E10"]
+    assert codes == ["E01", "E02", "E03", "E04", "E05", "E06", "E07", "E08", "E09", "E10", "E14"]
     by_line = {f["line"]: f["class"] for f in res["findings"]}
     assert by_line[10] == "E03" and by_line[11] == "E03" and by_line[12] == "E03"
-    assert by_line[15] == "E10" and by_line[16] == "E04" and by_line[17] == "E01"
+    assert by_line[15] == "E10" and by_line[16] == "E14" and by_line[17] == "E01"
     assert by_line[18] == "E02" and by_line[19] == "E08" and by_line[20] == "E07"
     assert by_line[21] == "E06" and by_line[22] == "E05" and by_line[23] == "E10"
     reasons = [u["reason"] for u in res["undetermined"]]
-    assert len(reasons) == 3
+    assert len(reasons) == 10
     assert any("Cortex-M" in r for r in reasons)
     assert any("簇寄存器" in r for r in reasons)
     assert any("无法映射" in r for r in reasons)
@@ -140,7 +140,8 @@ def test_ok_fixture_passes(device):
     res = crules.Verifier(device).check_file("verify_ok.c", _read(VERIFY_OK))
     assert res["counts"]["report"] == 0
     assert res["findings"] == []
-    assert res["counts"]["passed"] == 5
+    assert res["counts"]["passed"] == 1
+    assert res["counts"]["undetermined"] == 4
 
 
 def test_clock_check_reports_and_can_be_disabled(device):
@@ -186,7 +187,7 @@ def test_modify_reg_enum_invalid(device):
 
 def test_modify_reg_value_out_of_width(device):
     res = _check(device, "MODIFY_REG(USART1->CR1, USART_CR1_PS_Msk, 0x4);\n")
-    assert [f["class"] for f in res["findings"]] == ["E04"]
+    assert [f["class"] for f in res["findings"]] == ["E04", "E14"]
 
 
 def test_field_macro_belongs_to_other_register(device):
@@ -210,7 +211,7 @@ def test_limit_truncates_findings(device):
     res = crules.Verifier(device, limit=3).check_file("verify_bad.c", _read(VERIFY_BAD))
     assert len(res["findings"]) == 3
     assert res["findings_truncated"] is True
-    assert res["counts"]["findings"] == 13
+    assert res["counts"]["findings"] == 15
 
 
 def test_checklist_groups(device):
@@ -242,7 +243,8 @@ def test_demo_example_reports_expected():
     device = load_device(DEMO_SVD)
     res = crules.Verifier(device).check_file("verify_demo.c", _read(DEMO_C))
     assert [f["class"] for f in res["findings"]] == ["E03", "E10", "E10"]
-    assert res["counts"]["passed"] == 5
+    assert res["counts"]["passed"] == 3
+    assert res["counts"]["undetermined"] == 2
 
 
 # ---------- CLI ----------
@@ -253,7 +255,7 @@ def test_cli_json_report_and_exit_code():
     env = json.loads(r.stdout)
     assert env["ok"] is True
     assert env["errors"] == []
-    assert env["results"][0]["counts"]["report"] == 12
+    assert env["results"][0]["counts"]["report"] == 13
 
 
 def test_cli_ok_file_exits_zero():
@@ -281,11 +283,11 @@ def test_enum_constants_resolve_values(tmp_path):
     r = run_py(VERIFY_CLI, "check", str(code), "--svd", SYNTH, "--format", "json")
     assert r.returncode == 1
     res = json.loads(r.stdout)["results"][0]
-    assert res["counts"]["report"] == 1
-    assert res["counts"]["passed"] == 2
+    assert res["counts"]["report"] == 3
+    assert res["counts"]["passed"] == 0
     assert res["counts"]["undetermined"] == 0
-    assert res["findings"][0]["class"] == "E04"
-    assert "0x10000" in res["findings"][0]["message"]
+    e04 = [f for f in res["findings"] if f["class"] == "E04"]
+    assert e04 and "0x10000" in e04[0]["message"]
 
 
 def test_enum_constants_from_headers(tmp_path):
@@ -427,8 +429,9 @@ def test_modify_reg_positioned_value_not_flagged(tmp_path):
     r = run_py(VERIFY_CLI, "check", str(code), "--svd", SYNTH, "--format", "json")
     assert r.returncode == 1
     res = json.loads(r.stdout)["results"][0]
-    assert [f["class"] for f in res["findings"]] == ["E04"]
-    assert res["counts"]["passed"] == 2
+    assert [f["class"] for f in res["findings"]] == ["E04", "E14"]
+    assert res["counts"]["passed"] == 0
+    assert res["counts"]["undetermined"] == 2
 
 
 def test_e12_writeonly_read_modify_write(tmp_path):
@@ -487,9 +490,9 @@ def test_dim_field_group_macros(tmp_path):
     assert r.returncode == 0, r.stdout
     res = json.loads(r.stdout)["results"][0]
     assert res["counts"]["writes"] == 2
-    assert res["counts"]["passed"] == 1
-    assert res["counts"]["undetermined"] == 1
-    assert "位域组宏" in res["undetermined"][0]["reason"]
+    assert res["counts"]["passed"] == 0
+    assert res["counts"]["undetermined"] == 2
+    assert any("位域组宏" in u["reason"] for u in res["undetermined"])
 
 
 def test_pointer_cast_expression_writes(tmp_path):
@@ -763,7 +766,7 @@ def test_cli_rules_subcommand():
     assert r.returncode == 0
     env = json.loads(r.stdout)
     assert env["results"][0]["rules"][0]["class"] == "E01"
-    assert len(env["results"][0]["rules"]) == 13
+    assert len(env["results"][0]["rules"]) == 16
 
 
 def test_cli_demo_example():
@@ -794,7 +797,8 @@ def test_finding_carries_lookup_hint(device):
 def test_nrf_prefix_alias_resolves(device):
     res = crules.Verifier(device).check_file("nrf.c", "NRF_USART1->CR1 |= USART_CR1_UE;\n")
     assert res["counts"]["report"] == 0
-    assert res["counts"]["passed"] == 1
+    assert res["counts"]["passed"] == 0
+    assert res["counts"]["undetermined"] == 1
 
 
 def test_nrf_prefix_alias_still_checks_fields(device):
@@ -819,7 +823,7 @@ def test_numeric_readonly_field_in_modify_set_value(device):
 
 
 def test_modify_clear_mask_alone_not_reported(device):
-    res = crules.Verifier(device).check_file("ro.c", "MODIFY_REG(RCC->CR, 0xFFFF, 0x00000001);\n")
+    res = crules.Verifier(device).check_file("ro.c", "MODIFY_REG(RCC->CR, 0xFFFF, 0x00000100);\n")
     assert res["counts"]["report"] == 0
 
 
@@ -881,8 +885,8 @@ def test_channel_suffix_register_naming(tmp_path):
     device = load_device(str(path))
     res = crules.Verifier(device).check_file(
         "dma.c", "DMA1_Channel3->CNDTR = 0x00000064;\nDMA1_Channel3->CCR |= DMA_CCR_EN;\n")
-    assert res["counts"]["passed"] == 2
-    assert res["counts"]["undetermined"] == 0
+    assert res["counts"]["passed"] == 1
+    assert res["counts"]["undetermined"] == 1
     assert res["findings"] == []
 
 
@@ -928,7 +932,8 @@ def test_more_cast_types_recognized(device):
 def test_renesas_r_prefix_alias(device):
     res = crules.Verifier(device).check_file("ra.c", "R_USART1->CR1 |= USART_CR1_UE;\n")
     assert res["counts"]["report"] == 0
-    assert res["counts"]["passed"] == 1
+    assert res["counts"]["passed"] == 0
+    assert res["counts"]["undetermined"] == 1
 
 
 def test_esp_idf_style_macros_are_undetermined(device):
@@ -1042,7 +1047,7 @@ def test_bit_function_in_register_write(device):
     res = crules.Verifier(device).check_file("bit.c", "USART1->CR1 |= BIT(32);\n")
     assert [f["class"] for f in res["findings"]] == ["E04"]
     res = crules.Verifier(device).check_file("bit.c", "USART1->CR1 |= BIT_MASK(8);\n")
-    assert res["findings"] == []
+    assert [f["class"] for f in res["findings"]] == ["E14"]
 
 
 def test_headers_resolve_esp_idf_macro(tmp_path):
@@ -1264,7 +1269,7 @@ def test_headers_accepts_semicolon_separated_paths(tmp_path):
     (inc1 / "a.h").write_text("#define REG_A (*(volatile uint32_t *)0x40013800)\n", encoding="utf-8")
     (inc2 / "b.h").write_text("#define REG_B (*(volatile uint32_t *)0x40004400)\n", encoding="utf-8")
     code = tmp_path / "multi.c"
-    code.write_text("void f(void)\n{\n    REG_A = 0x1;\n    REG_B = 0x2;\n}\n", encoding="utf-8")
+    code.write_text("void f(void)\n{\n    REG_A = 0x1;\n    REG_B = 0x1;\n}\n", encoding="utf-8")
     joined = "%s;%s" % (inc1, inc2)
     r = run_py(VERIFY_CLI, "check", str(code), "--svd", SYNTH,
                "--headers", joined, "--no-clock-check", "--format", "json")

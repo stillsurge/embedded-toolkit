@@ -38,6 +38,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 # Windows GBK 控制台保护：中文输出强制 UTF-8
 if hasattr(sys.stdout, "reconfigure"):
@@ -47,20 +48,64 @@ if hasattr(sys.stdout, "reconfigure"):
     except Exception:
         pass
 
-# native exe 候选位置：环境变量 > 官方 install.ps1 的 LOCALAPPDATA 默认位置
-NATIVE_CANDIDATES = [
-    os.environ.get("UNIVERSAL_NETLIST_EXE", ""),
-    os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                 "universal-netlist", "bin", "universal-netlist.exe"),
-]
-NATIVE_CANDIDATES = [p for p in NATIVE_CANDIDATES if p]
-NATIVE_EXE = next((p for p in NATIVE_CANDIDATES if os.path.exists(p)), "")
+def _localappdata():
+    """只接受非空且**绝对路径**的 LOCALAPPDATA；缺失/相对路径一律返回 ""。
+
+    2026-12-22 修（ClawHub 复审）：旧代码 os.path.join(os.environ.get("LOCALAPPDATA",""), ...)
+    在环境变量缺失时会得到相对路径，进而在当前工作目录/相对路径下探到攻击者可放置的
+    可执行文件被执行。现在只在 LOCALAPPDATA 为绝对路径时才拼候选。
+    """
+    p = os.environ.get("LOCALAPPDATA", "")
+    return p if p and os.path.isabs(p) else ""
+
+
+# native exe：只认 LOCALAPPDATA 下的固定安装位置（官方安装器落点）。
+# 2026-12-22 修（ClawHub 复审）：不再从 UNIVERSAL_NETLIST_EXE 环境变量或 PATH
+# 取任意可执行文件——环境变量可指向任意程序（不可信入口）；要装 native 二进制
+# 请装到 %LOCALAPPDATA%\universal-netlist\bin。
+NATIVE_CANDIDATES = []
+_lad = _localappdata()
+if _lad:
+    NATIVE_CANDIDATES.append(os.path.join(_lad, "universal-netlist", "bin",
+                                          "universal-netlist.exe"))
+NATIVE_EXE = next((p for p in NATIVE_CANDIDATES
+                   if os.path.isabs(p) and os.path.isfile(p)), "")
+
+
+def _neutral_cwd():
+    """运行 npx/native 子进程时的中性工作目录（不用用户项目目录，防项目内同名包被优先解析）。"""
+    try:
+        return tempfile.gettempdir()
+    except Exception:
+        return os.path.abspath(os.path.dirname(__file__))
+
+
+def child_env(include_password=False, npx=False):
+    """子进程最小环境：只带运行必需变量，不继承整份环境（防凭据泄露）。
+
+    - include_password=True 才传 OrCAD 加密密码变量（只给 native 二进制通道；
+      npx/npm 通道会做包解析，绝不把密码交给它）。
+    - npx=True 时把 npm registry 固定为官方源（环境变量优先级高于项目 .npmrc，
+      防项目 npm 配置劫持包解析）。
+    """
+    keep = ("PATH", "PATHEXT", "SystemRoot", "SYSTEMROOT", "COMSPEC", "TEMP", "TMP",
+            "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH")
+    env = {k: os.environ[k] for k in keep if k in os.environ}
+    if include_password:
+        for k in ("UNIVERSAL_NETLIST_DSN_PASSWORD", "UNIVERSAL_NETLIST_DSN_PASSWORD_FILE"):
+            if k in os.environ:
+                env[k] = os.environ[k]
+    if npx:
+        env["npm_config_registry"] = "https://registry.npmjs.org/"
+    return env
 
 
 def managed_npx_candidates():
     """WorkBuddy 托管 Node 的 npx：按版本目录动态发现，不写死机器路径。"""
-    base = os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                        "workbuddy", "binaries", "node", "versions")
+    lad = _localappdata()
+    if not lad:
+        return []
+    base = os.path.join(lad, "workbuddy", "binaries", "node", "versions")
     out = []
     if os.path.isdir(base):
         for name in sorted(os.listdir(base), reverse=True):
@@ -68,7 +113,8 @@ def managed_npx_candidates():
             if os.path.exists(p):
                 out.append(p)
     return out
-PKG = "@intelligentelectron/universal-netlist"
+# 版本固定：不跑 @latest / 未固定版本的上游包（2026-12-22 修，ClawHub 复审）
+PKG = "@intelligentelectron/universal-netlist@2.0.2"
 PROTO_VER = "2024-11-05"
 
 # design 扩展名识别：给缺件/错件精确指引
@@ -105,10 +151,6 @@ def find_server():
     返回 (argv_list, channel_name)。"""
     if os.path.exists(NATIVE_EXE):
         return [NATIVE_EXE], "native"
-    # 他人机器：官方 install.ps1 装完会把 bin 目录加进用户 PATH
-    path_native = shutil.which("universal-netlist")
-    if path_native:
-        return [path_native], "native"
     for managed in managed_npx_candidates():
         return [managed, "-y", PKG], "managed-npx"
     hit = shutil.which("npx")
@@ -168,6 +210,20 @@ def preflight_design(path):
         else:
             hint += "\n  在 EDA 里另存为/打包完整工程（.PrjPcb + 全部 .SchDoc）"
         return False, hint
+    if ext == ".kicad_pro":
+        # 预检前置（2026-12-28 D-05/F1）：解析器依赖工程旁边的 .net 导出网表。
+        # 若缺 .net 仍启动后端，native 与 npx 不同版本报错路径不一致（path-npx 曾直接进
+        # list_components 报 MCP -32602 缺 "schematic" 参数，掩盖真正的「缺网表」根因）。
+        # 统一在预检阶段确定拦截 exit 2 并写明 No netlist，三通道行为一致且不白启动 npx。
+        ddir = os.path.dirname(os.path.abspath(path))
+        try:
+            nets = [f for f in os.listdir(ddir) if f.lower().endswith(".net")]
+        except OSError:
+            nets = []
+        if not nets:
+            return False, (f"No netlist for {path}：同目录未找到 KiCad 导出的 .net 网表文件。\n"
+                           "  解析器通过工程旁的 .net 读取 KiCad 网表，禁止把缺网表吞成「0 器件」或报无关参数错误。\n"
+                           "  下一步: 在 KiCad 中导出网表生成同名 .net 放到工程同目录后重跑")
     if kind == "kicad-sheet":
         sib = [f for f in (os.listdir(os.path.dirname(os.path.abspath(path))) or [])
                if f.lower().endswith(".kicad_pro")]
@@ -192,21 +248,24 @@ class McpClient:
         argv, channel = find_server()
         if argv is None:
             print("ERROR: 找不到 universal-netlist 启动方式。任选其一：\n"
-                  "  1) 装 native 二进制（推荐，无 Node 依赖）: \n"
-                  "     PowerShell 运行  irm https://raw.githubusercontent.com/IntelligentElectron/universal-netlist/main/install.ps1 | iex\n"
+                  "  1) 装 native 二进制（推荐，无 Node 依赖）：从项目的 release 页下载对应版本，\n"
+                  "     校验 sha256 后解压到 %LOCALAPPDATA%\\universal-netlist\\bin（不要直接执行远程脚本）\n"
                   "  2) 装 Node 20+ 后确保 npx 在 PATH\n"
-                  "  3) 或直接用 CLI: npx -y @intelligentelectron/universal-netlist export-json <design>",
+                  "  3) 或直接用 CLI: npx -y " + PKG + " export-json <design>",
                   file=sys.stderr)
             sys.exit(2)
         self.channel = channel
         self.argv = argv
         try:
-            # Popen 默认继承 os.environ——加密 OrCAD 密码 env
-            # （UNIVERSAL_NETLIST_DSN_PASSWORD[_FILE]）随之透传给解析器。
-            # 上游承诺：密码只从环境读取，永不进工具调用/结果/日志。
+            # 子进程只给最小白名单环境（child_env()），不继承整份 os.environ；
+            # 加密 OrCAD 密码仅通过显式保留的 UNIVERSAL_NETLIST_DSN_PASSWORD(_FILE)
+            # 传递（上游承诺：密码只从环境读取，永不进工具调用/结果/日志）。
             self.proc = subprocess.Popen(
                 argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8",
+                env=child_env(include_password=(channel == "native"),
+                              npx=(channel != "native")),
+                cwd=_neutral_cwd(),
             )
         except OSError as e:
             print(f"ERROR: 启动 universal-netlist 失败（{channel}）: {e}\n"
@@ -323,8 +382,45 @@ def is_benign_prefix_error(e):
     return bool(BENIGN_PREFIX_RE.search(str(e)))
 
 
-def call_json(client, tool, arguments):
-    """调 MCP 工具并抽 JSON。design 级 error 抛 DesignError（核心防线）。"""
+_V2_TOOL_MAP = {
+    "list_designs": "list_schematics",
+    "query_xnet_by_net_name": "query_xnet_by_net",
+    "query_xnet_by_pin_name": "query_xnet_by_pin",
+}
+_V2_ARG_MAP = {"design": "schematic", "type": "prefix", "net_name": "net", "pin_name": "pin"}
+_V2_PAGE_TOOLS = {
+    "list_components", "list_nets", "search_components_by_refdes",
+    "search_components_by_mpn", "search_components_by_description",
+    "run_erc", "list_schematics",
+}
+
+
+def _client_is_v2(client):
+    """按服务端 tools/list 实读工具名判定 API 代际（不看包版本号猜 schema）。"""
+    names = getattr(client, "_un_mcp_tool_names", None)
+    if names is None:
+        tools = client.list_tools()
+        names = {t.get("name") for t in tools if isinstance(t, dict)}
+        client._un_mcp_tool_names = names
+    return "list_schematics" in names
+
+
+def _merge_dict_of_lists(dst, src):
+    """递归合并嵌套 dict-of-lists（如 ERC errors[rule][net]=[pins] 与 results[page]=[items]）。"""
+    for k, v in (src or {}).items():
+        if isinstance(v, list):
+            if not isinstance(dst.get(k), list):
+                dst[k] = []
+            dst[k].extend(v)
+        elif isinstance(v, dict):
+            if not isinstance(dst.get(k), dict):
+                dst[k] = {}
+            _merge_dict_of_lists(dst[k], v)
+        elif k not in dst:
+            dst[k] = v
+
+
+def _call_once(client, tool, arguments):
     raw = client.call(tool, arguments)
     text = content_text(raw)
     dd = extract_json_obj(text)
@@ -333,6 +429,47 @@ def call_json(client, tool, arguments):
     if "error" in dd:
         raise DesignError(str(dd["error"]))
     return dd
+
+
+def call_json(client, tool, arguments):
+    """调 MCP 工具并抽 JSON。兼容上游 v1/v2 schema（v2 改 design→schematic、type→prefix 等）
+    并自动拉全分页（v2 默认每页 50 条，不拉分页会把 344 器件截断成前几十个）。
+    design 级 error 抛 DesignError（核心防线）。"""
+    if not _client_is_v2(client):
+        return _call_once(client, tool, arguments)
+    args = dict(arguments or {})
+    for old_k, new_k in _V2_ARG_MAP.items():
+        if old_k in args and new_k not in args:
+            args[new_k] = args.pop(old_k)
+    v2_tool = _V2_TOOL_MAP.get(tool, tool)
+    if v2_tool in _V2_PAGE_TOOLS:
+        args.setdefault("max_results", 100)
+    merged = _call_once(client, v2_tool, args)
+    seen_offsets = {int(args.get("offset", 0))}
+    for _page in range(1000):
+        nxt = merged.get("next_offset")
+        if not isinstance(nxt, int) or nxt <= 0 or nxt in seen_offsets:
+            merged.pop("next_offset", None)
+            break
+        seen_offsets.add(nxt)
+        nxt_args = dict(args)
+        nxt_args["offset"] = nxt
+        page = _call_once(client, v2_tool, nxt_args)
+        for list_key in ("components", "nets"):
+            if isinstance(page.get(list_key), list) and isinstance(merged.get(list_key), list):
+                merged[list_key].extend(page[list_key])
+        for map_key in ("results", "errors", "warnings"):
+            if isinstance(page.get(map_key), dict) and isinstance(merged.get(map_key), dict):
+                _merge_dict_of_lists(merged[map_key], page[map_key])
+        if v2_tool == "list_schematics" and isinstance(page.get("schematics"), list):
+            merged["schematics"].extend(page["schematics"])
+        args["offset"] = nxt
+        merged["next_offset"] = page.get("next_offset")
+    else:
+        raise DesignError(f"{tool} 分页超过 1000 页仍未结束，拒绝无限拉取")
+    if tool == "list_designs" and "schematics" in merged:
+        merged["designs"] = merged.pop("schematics")
+    return merged
 
 
 def fail_design(e, design):
@@ -514,7 +651,10 @@ def cmd_export(client, args):
               file=sys.stderr)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                           timeout=300)
+                           timeout=300,
+                           env=child_env(include_password=(channel == "native"),
+                                         npx=(channel != "native")),
+                           cwd=_neutral_cwd())
     except subprocess.TimeoutExpired:
         print("ERROR: export-json 超时（300s）——大工程首次解析慢，重试或检查文件完整性",
               file=sys.stderr)

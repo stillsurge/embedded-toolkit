@@ -1,14 +1,16 @@
 ---
 name: "embedded-keil-build"
-description: "Keil MDK/ARMCC/AC6 工程的构建与链接问题排查：.sct 分散加载文件解读与修改、Flash/RAM 段布局、编译告警差异（GCC 能过 AC6 炸）、优化等级导致的 -O0 正常 -O2 挂、printf 浮点支持、启动文件与段放置、Keil 烧录失败（Flash Download failed / 找不到算法）。基于真实 uvprojx/sct 工程与编译器差异清单，每条给可执行的检查动作。只问某个报错时直接给原因与改法；要迁移整个工程时按 GCC→AC6 差异表逐项过，标出必须人工处理的部分。不用于：GCC/Makefile 通用构建问题、代码逻辑缺陷审查（用 embedded-code-reviewer）、固件体积分析（用专家包内 embedded-firmware-size）、下载器接线（用 embedded-wiring-diagnosis）。"
+description: "Keil MDK/ARMCC/AC6 工程的构建与链接问题排查：.sct 分散加载文件解读与修改、Flash/RAM 段布局、编译告警差异（GCC 能过 AC6 炸）、优化等级导致的 -O0 正常 -O2 挂、printf 浮点支持、启动文件与段放置、Keil 烧录失败（Flash Download failed / 找不到算法）。基于真实 uvprojx/sct 工程与编译器差异清单，每条给可执行的检查动作。只问某个报错时直接给原因与改法；要迁移整个工程时按 GCC→AC6 差异表逐项过，标出必须人工处理的部分。不用于：GCC/Makefile 通用构建问题、代码逻辑缺陷审查（用 embedded-code-reviewer）、纯函数级代码大小裁剪与 .map 函数符号体积排行（由 embedded-firmware-size 负责）；但固件超 Flash 容量导致的 Flash/RAM 段布局与分散加载调整属本技能、下载器接线（用 embedded-wiring-diagnosis）。"
 license: "MIT"
 metadata:
   author: "fangcun"
-  version: "1.1.0"
+  version: "1.1.2"
   display_name: "Keil MDK 构建与链接"
   display_name_en: "Keil MDK Build and Link"
   examples_zh: "Keil 编译过了但下载不进去，提示 Flash Download failed；换到 AC6 编译器后一堆报错，AC5 编译没事；改了 .sct 分散加载文件，板子起不来了"
 ---
+<!-- quickstart: prompt-only -->
+
 # Keil MDK 构建与链接
 
 **定位**：只处理 Keil MDK（ARMCC / AC6 armclang）的**构建、链接、下载**环节问题。不替代代码审查（那是 code-reviewer 的事），不做通用 GCC 教程。
@@ -102,10 +104,24 @@ Flash Download failed - "Cortex-Mx"
 ├─ 降 SWD 时钟（4MHz → 1.8MHz）→ 成功：长线/接触问题
 ├─ 检查 Utilities → Use Target Driver 是否选对下载算法（选错芯片型号是头号原因）
 ├─ 检查 Flash 算法与芯片容量匹配（F103C8 按 64K 还是 128K 算法）
-├─ 读选项字节看 RDP 读保护 → 需先解除
+├─ 读选项字节看 RDP 读保护 → 先别急着解除：⚠️ 解除读保护（RDP 降级）在多数 STM32 上会触发全片擦除，固件与设备数据不可恢复；确认芯片型号与擦除后果、已备份并确认可重新烧录后再操作
 └─ 内容 mismatch + 断电重上电又好 → SWD 连接不稳
    出处：嵌入式调试专家包 samples/f103_swd_flash_download_failed.md / samples/Flash-Download-Failed.md（跨包引用，本包不随附）
 ```
+
+## 工具链就绪自检（A13：就绪项逐项列，未就绪给下一步）
+
+动手编译或烧录前先做就绪核查，输出分两栏：**已就绪项（附实测证据路径/版本）**与**未就绪项（附可直接执行的下一步动作）**。不要把「可能装了」写成「已就绪」。
+
+| 检查项 | 判定为「就绪」的证据 | 未就绪时的下一步动作（直接告诉用户） |
+|---|---|---|
+| Keil MDK / AC6 工具链 | 找到 `UV4.exe` 或 `armclang.exe` 实际路径并能 `--version`/查版本文件 | 确认 MDK 安装目录（默认 `C:\Keil_v5\ARM\ARMCLANG\bin`），未装则先装 MDK 与目标器件 Device Pack |
+| 器件 Pack（DFP） | `.uvprojx` 的 `<Device>` 在本机 Pack 目录有对应 `.pdsc` / 头文件 | 打开 Pack Installer 安装对应厂商 Device Family Pack，或补齐 IncludePath |
+| 工程文件与 `.sct` | 用户给的 `.uvprojx` 与 `.sct` 路径实际存在且可读 | 请用户给 `.uvprojx` 完整路径；单 `.sct` 问题先读分散加载文件本体 |
+| 编译产物可写目录 | 工程 `Objects`/`Listings` 目录存在或可创建、磁盘未满 | 换非只读/非系统保护输出目录，检查杀毒占用 `.axf` |
+| 烧录调试器（仅烧录步骤） | 对应驱动 DLL 在位、设备管理器/目标机未被占用 | 按「第 5 步」查 Flash Download 算法、连接占用与复位方式 |
+
+规则：未做命令行实测时只能标「未实测验证」，烧录结果未经回读/复位验证不得写「已烧好」。详细编译差异见 `references/compiler-differences.md`。
 
 ## 工具协同
 
@@ -133,8 +149,25 @@ Flash Download failed - "Cortex-Mx"
 | 能编过但下不进板、连不上下载器 | `embedded-wiring-diagnosis` |
 | 定时器/波特率该填多少 | `embedded-timing-calc` |
 
+## Gotchas（踩坑实录）
+
+> 以下条目均来自本技能真实测试断言与既有规则行为，非推测；复现依据见对应测试文件。
+
+- **失效**：从 GCC 工程迁到 Keil AC5/AC6 只改编译器宏，直接照抄 GCC 的 section 属性、内联汇编或链接脚本语法  
+  **绕法**：按第 2 步的 GCC→AC5/AC6 差异清单逐项改（至少 5 类差异，含 `.sct` 分散加载与关键字替换）；AC5 与 AC6（armclang）本身语法也不通用。
+- **失效**：只写「优化等级会影响时序」这种名词式结论，不交代 `-O0`/`-O2`/`-Os` 与 `.sct` 上下文，导致复现无法对齐  
+  **绕法**：报告必须写清具体优化档位与 `.sct` 配置上下文（`test_measured_claims_have_context` 锁定），实测耗时/体积数字必须绑定构建配置。
+
+## 能力边界
+
+- **明确不做**：只覆盖 Keil MDK（ARMCC/AC5 与 armclang/AC6）构建链，不覆盖 GCC/CMake 工程构建；不替代代码逻辑审查、map 体积深度优化与真机下载排障，修改 .sct 分散加载文件属于高风险操作。
+- **已知限制**：编译器差异表为静态知识，不保证覆盖所有 Keil 版本与所有芯片厂商 startup 文件组合；构建成功与生成 hex/axf 不等于固件在目标板运行正确。
+- **证据强度**：构建脚本封装与报告差异条目经本地测试验证 [实测]；AC5/AC6 编译器差异条目主要来自 ARM 文档与实战经验整理 [基线]/[自述]，未经第三方审核，不宣称已审核。
+
 ## 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 未发版（源码增补） | 2026-12-28 | 新增 A13「工具链就绪自检」表（就绪证据 + 未就绪下一步动作）并补 `allowed-tools`；版本号未动 |
+| 1.1.2 | 2026-12-23 | 标记为纯提示词技能（无运行期脚本命令），配合包内命令检查门禁豁免脚本实跑检查；功能不变 |
 | 1.1.0 | 2026-12-02 | 补 3 个分册（.sct 改法与判据、链接错误与启动文件与段放置、优化等级与编译器行为），加「按问题类型进分册」路由表；补「不用于」边界声明与 description 行为策略句 |

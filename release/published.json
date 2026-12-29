@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-16",
+  "updatedAt": "2026-12-29",
   "_说明": [
     "本文件是「哪些技能可以出现在这个公开仓库」的唯一白名单。它不是版本台账，也不是发布状态表。",
     "只记两件事：这个技能发布过（releasedAt）、仓库里现在是哪一版（version）。",
@@ -20,173 +20,208 @@
   "skills": [
     {
       "name": "cad-drawing-convert",
-      "version": "1.1.4",
-      "releasedAt": "2026-12-16"
+      "version": "1.1.6",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "component-pitfalls",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.1.3",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-ai-governance",
-      "version": "1.0.6",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.7",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-code-generator",
-      "version": "1.1.3",
-      "releasedAt": "2026-12-15"
+      "version": "1.1.7",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-code-reviewer",
-      "version": "1.2.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.2.7",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-debug-trees",
-      "version": "1.4.2",
-      "releasedAt": "2026-12-15"
+      "version": "1.4.6",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-driver-templates",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.1.4",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-fpga-sim",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.1.1",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-keil-build",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.1.2",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-ota-toolkit",
-      "version": "1.3.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.3.2",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-peripheral-pitfalls",
-      "version": "1.3.1",
-      "releasedAt": "2026-12-15"
+      "version": "1.3.2",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-production-test",
-      "version": "1.2.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.2.1",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-register-lookup",
-      "version": "1.11.5",
-      "releasedAt": "2026-12-15"
+      "version": "1.11.6",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-register-verify",
-      "version": "1.17.2",
-      "releasedAt": "2026-12-15"
+      "version": "1.17.8",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-timing-calc",
-      "version": "1.1.4",
-      "releasedAt": "2026-12-15"
+      "version": "1.1.5",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-waveform-decode",
-      "version": "1.0.5",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.7",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "embedded-wiring-diagnosis",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.1.2",
+      "releasedAt": "2026-12-29"
+    },
+    {
+      "name": "hw-dfm-release",
+      "version": "1.0.0",
+      "releasedAt": "2026-12-29"
+    },
+    {
+      "name": "hw-emc-precompliance",
+      "version": "1.0.0",
+      "releasedAt": "2026-12-29"
+    },
+    {
+      "name": "hw-errata-check",
+      "version": "1.0.0",
+      "releasedAt": "2026-12-29"
+    },
+    {
+      "name": "hw-fa-8d",
+      "version": "1.0.0",
+      "releasedAt": "2026-12-29"
+    },
+    {
+      "name": "hw-part-selection",
+      "version": "1.0.0",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "hw-pcb-review",
-      "version": "1.3.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.3.1",
+      "releasedAt": "2026-12-29"
+    },
+    {
+      "name": "hw-sim-sanity",
+      "version": "1.0.0",
+      "releasedAt": "2026-12-29"
+    },
+    {
+      "name": "hw-spec-corner",
+      "version": "1.0.0",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "hw-tool-safety-isolation",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.1.3",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "mcu-hardfault-live-verify",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.1.1",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-advanced-control",
-      "version": "1.2.1",
-      "releasedAt": "2026-12-16"
+      "version": "1.2.3",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-codegen-suite",
-      "version": "1.2.3",
-      "releasedAt": "2026-12-16"
+      "version": "1.2.6",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-efficiency-map",
-      "version": "1.1.1",
-      "releasedAt": "2026-12-16"
+      "version": "1.1.2",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-identification",
-      "version": "1.2.1",
-      "releasedAt": "2026-12-16"
+      "version": "1.2.2",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-mechatronics-calc",
-      "version": "1.0.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.1",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-pid-tuner",
-      "version": "2.0.2",
-      "releasedAt": "2026-12-15"
+      "version": "2.0.4",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-powerstage-design",
-      "version": "1.2.1",
-      "releasedAt": "2026-12-16"
+      "version": "1.2.6",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-ringing-analysis",
-      "version": "1.0.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.1",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-selection-calc",
-      "version": "1.0.1",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.2",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-thermal-design",
-      "version": "1.0.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.1",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-type-calc",
-      "version": "1.0.1",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.2",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "motor-waveform-analyze",
-      "version": "1.0.0",
-      "releasedAt": "2026-12-16"
+      "version": "1.0.1",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "schematic-reader",
-      "version": "1.1.0",
-      "releasedAt": "2026-12-15"
+      "version": "1.1.7",
+      "releasedAt": "2026-12-29"
     },
     {
       "name": "silent-toolchain-failure-diagnosis",
-      "version": "1.1.2",
-      "releasedAt": "2026-12-16"
+      "version": "1.1.3",
+      "releasedAt": "2026-12-29"
     }
   ]
 }

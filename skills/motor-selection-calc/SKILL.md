@@ -1,10 +1,10 @@
 ---
 name: "motor-selection-calc"
-description: "电机选型六步的量化工具：机械转速↔电气频率（TI SLLU335 Eq.1）、KV/Kt/Ke 换算（SI 恒等式+TI Eq.3/4）、手测反电动势 Ke=E_PH×T_E/√3（TI Eq.5）、减速机惯量反射 J_L/N² 与惯量比判据、有刷/无刷堵转电流口径、机械功率 P=T·2πn/60。每条带权威出处，惯量比>10 判 FAIL 不和稀泥。当用户说\"3000rpm 7对极电气频率多少\"\"1500KV 对应 Kt\"\"惯量比合不合适\"\"有刷堵转电流多大\"\"这个转速转矩要多少瓦\"时使用。不做磁路/轴承/采购结论，不推荐具体型号，不生成效率地图，不算 FOC 控制参数（用 motor-pid-tuner）。"
+description: "电机本体与选型量化核算：机械转速与电气频率互算（n×极对数/60，TI SLLU335 Eq.1）、KV/Kt/Ke 换算（SI 恒等式+TI Eq.3/4）、手测反电动势 Ke=E_PH×T_E/√3（TI Eq.5）、减速比 N 下负载惯量折算到电机轴 J_L/N²（惯量反射计算）与电机轴惯量比合不合适判据、有刷直流电机堵转电流估算与无刷堵转口径、机械功率 P=T·2πn/60。当用户问\"3000rpm 7 对极电机的电气频率是多少\"\"1500KV 对应 Kt\"\"减速比 1:20 负载惯量折算到电机轴惯量反射多少\"\"折算后惯量比到了 12 合不合适\"\"有刷堵转电流怎么估算\"\"这个转速转矩要多少瓦\"时使用。不做步距角/滑差 V/f 计算（用 motor-type-calc），不做双惯量谐振频率/陷波器/编码器分辨率计算（用 motor-mechatronics-calc），不算 FOC 环路 PI（用 motor-pid-tuner），不生成效率地图、不推荐具体采购型号。 边界：惯量折算 J_L/N² 是已知惯量求折算值；用加减速法/激励实测把负载惯量测出来、辨识出来归 motor-identification。"
 license: "MIT"
 metadata:
   author: "fangcun"
-  version: "1.0.1"
+  version: "1.0.2"
   display_name: "电机本体选型计算"
   display_name_en: "Motor Body Selection Calculator"
   examples_zh: "7 对极 3000rpm 电气频率多少；1500KV 电机 Kt 是多少；负载惯量 0.01 减速比 5 惯量比合不合适"
@@ -49,6 +49,14 @@ python scripts/selection.py --calc power --torque 0.1 --rpm 3000
 
 TI SLLU335 URL：`https://ti.com/lit/pdf/sllu335`
 
+## A7 输入来源契约（可选严格模式）
+
+默认命令行裸数字用法不变；正式选型核算可用 `--input-spec`（JSON：参数名 → `{value, unit, source}`）传入带来源参数，`--strict-input` 开启后命令行任何裸数字参数直接拒绝（退出码 2，错误码 `E_INPUT_SOURCE`），结果 JSON 带 `inputsWithSource` 回显。另支持可选 `--risk-label` 开关：开启时在 JSON 输出附加 `riskLabel`（`Read-Only / Headless`），不带时输出 schema 完全不变。
+
+```bash
+python scripts/selection.py --calc elec-freq --strict-input --input-spec examples/selection_inputs_rpm.json
+```
+
 ## 三条防坑
 
 1. **Kt=Ke 只在 SI 制成立**：`mV/Hz` 口径要除以极对数——TI SLLU335 Eq.4 明确写了 `2π/极对数`。
@@ -69,8 +77,26 @@ python -m pytest -q    # 9 passed
 
 变异测试：电气频率 `÷60` 改成 `×60` → 1 项 FAIL（1260000 vs 350），md5 还原。
 
+## Gotchas（踩坑实录）
+
+> 以下条目均来自本技能真实测试断言与既有规则行为，非推测；复现依据见对应测试文件。
+
+- **失效**：给 `--rpm` 传负数或 0 等非法物理量，指望脚本给个估算值继续算  
+  **绕法**：非法输入一律失败关闭：输出 JSON 带 `error` 且退出码 1（tests/test_selection.py 锁定），先核对铭牌实测转速再重算。
+- **失效**：算出惯量比大于 10（如 20）后为了让结论「能用」去手动改小负载惯量  
+  **绕法**：惯量比 >10 判据明确返回 `status: FAIL`，脚本不和稀泥；应增大减速比（惯量反射按 J_L/N² 下降）或换大惯量电机。
+- **失效**：加 `--strict-input` 后在命令行裸写 `--kv 1500` 补充参数，报 `E_INPUT_SOURCE`  
+  **绕法**：严格档要求所有数值以 `{value, unit, source}` 写进 `--input-spec` 指向的 JSON；裸 CLI 数值只允许在非严格模式使用。
+
+## 能力边界
+
+- **明确不做**：不推荐具体可采购的电机品牌与订货型号，不做完整电机电磁结构设计与热设计；不覆盖步进/有刷/感应电机专项参数计算（归 motor-type-calc）与 PI 整定（归 motor-pid-tuner）。
+- **已知限制**：KV/Kt/Ke 换算与惯量反射按理想线性关系计算，未计入减速器效率与齿隙；惯量比 >10 判 FAIL；--input-spec/--strict-input 严格来源档仅在显式开启时拒绝裸数字，默认模式仍允许无来源参数。
+- **证据强度**：KV/Kt/Ke、电气频率、惯量反射与机械功率公式及严格输入档经本地测试验证 [实测]；电机选型工程经验阈值（如惯量比判据）为 [基线]，未经第三方审核，不宣称已审核。
+
 ## 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 未发版（源码增补） | 2026-12-28 | 新增可选 `--input-spec` / `--strict-input`（A7 `{value,unit,source}` 契约与来源回显，裸数字严格档拒绝），补 `allowed-tools` 与测试；版本号未动 |
 | 1.0.0 | 2026-12-09 | 首发。6 个计算入口，公式来自 TI SLLU335 + awesome-FOC 体系；9 项测试 + 变异测试 |

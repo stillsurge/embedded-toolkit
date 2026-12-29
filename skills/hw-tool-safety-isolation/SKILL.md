@@ -1,10 +1,10 @@
 ---
 name: "hw-tool-safety-isolation"
-description: "给「会真的操作硬件」的工具/脚本/MCP 加默认安全隔离与强制检查。当用户说「加隔离」「默认别碰硬件」「防止误操作设备」「测试别碰我的串口/设备」「破坏性操作要二次确认」「先做安全再做真机」「检查一下会不会误伤」时使用。含五层结构、反模式判据、可直接照抄的检查清单与验证命令。只要隔离设计时给五层结构与可照抄的实现；要审现成工具时逐层对照，指出绕过点与缺的那一层。不用于：协议正确性判定（走对应协议技能）、代跑烧录擦除等破坏性动作——本技能只做隔离设计与检查，不执行硬件操作。"
+description: "给「会真的操作硬件」的工具/脚本/MCP 加默认安全隔离与强制检查，以及无 undo 接口时的改前快照与按 ID 回滚协议。当用户说「加隔离」「默认别碰硬件」「防止误操作设备」「测试别碰我的串口/设备」「破坏性操作要二次确认」「先做安全再做真机」「检查一下会不会误伤」「工具没有 undo 删除接口，批量改对象前怎么按 ID 快照回滚」「删除接口不返回成功真值、改前要重拉最新 ID」时使用。含五层结构、反模式判据、无 undo 四步协议、可直接照抄的检查清单与验证命令。只要隔离设计时给五层结构与可照抄的实现；要审现成工具时逐层对照，指出绕过点与缺的那一层。不用于：协议正确性判定（走对应协议技能）、代跑烧录擦除等破坏性动作——本技能只做隔离设计与检查，不执行硬件操作。"
 license: "MIT"
 metadata:
   author: "fangcun"
-  version: "1.1.0"
+  version: "1.1.3"
   display_name: "硬件工具安全隔离"
   display_name_en: "Hardware Tool Safety Isolation"
   examples_zh: "给我的烧录脚本加个默认不真写 flash 的开关；测试脚本会打开串口，怎么保证不碰别人正在用的口；破坏性操作想加二次确认和操作留痕"
@@ -34,6 +34,8 @@ metadata:
 | 隔离做得「太狠」，用户绕开它 | 五层之后的两条方向性要求 | 只读路径必须放行；授权后必须真能执行 |
 | 审查别人写的隔离 | 必须排除的反模式 | 七类反模式，逐条对照 |
 | 不接真机，怎么让测试默认能跑 | `references/假设备与破坏性操作分级.md` §一 | 假设备谱系：`loop://` 可豁免、`socket://` 不可、虚拟串口对要登记；假设备能证明什么、不能证明什么 |
+| 在无 undo 的工具里批量删改对象 | `references/假设备与破坏性操作分级.md` §五 | 无 undo 四步：改前快照、写前重拉最新 ID、delete 返回值后 list 核实、批量拆小批；超时 unknown 禁盲目重试，回滚只删本次新建对象 |
+| 审查或封装外部调试器 / 烧录工具 | `references/debug-tool-safety-patterns.md` | 借鉴 `launch.json` 零新增配置复用（防 shell 拼接与静默换固件）、`--allow-flash-erase` 默认关闭 + 扇区白名单、`doctor --json` 未就绪清单；黑名单拦任意 GDB 透传/默认整片擦除/同名 fork 混淆 |
 | 端口"打不开"/"数据丢一半"排障 | 同上 §二 | 三平台独占语义不同：Windows 报错、Linux 静默分食、macOS `cu` vs `tty` |
 | 判断某个操作要几道闸门 | 同上 §三 | L0-L3 四级分级（只读/可逆/需备份/不可逆）与各自闸门；L2 无备份按 L3 处理 |
 
@@ -191,21 +193,21 @@ metadata:
 
 ### 反模式 1：把「运行失败」伪装成「环境不支持」
 
-```python
-if r.returncode != 0:
-    self.skipTest("pip 装包不可用（离线/无 setuptools）")   # ← 错
-```
+典型错误（**不要照抄**）：构建命令 returncode != 0 时调用 `skipTest("pip 装包不可用（离线/无 setuptools）")`，把失败标成「跳过」。这会让 CI 把一次失败当成通过。
 
 `skipTest` 的语义是"**本环境不具备测这个的条件**"。判据：
 
 | 情形 | 正确做法 |
 |---|---|
-| `import setuptools` 失败 | `setUpClass` 里 skip（真环境缺失，跑之前就能判定） |
+| `import setuptools` 失败 | **不 skip**：`setUpClass` 里直接 fail（抛 `RuntimeError("缺少 setuptools")`）或把依赖装好；skip 会被 CI 当通过 |
 | pip 构建 returncode != 0 | **fail**，把 stderr 尾段打出来 |
 | 端口打不开 | 用假件，或 fail —— 不该 skip |
-| 需真机 | 默认 skip，但必须**显式环境变量**授权 |
+| 需真机 | 默认显式标记为未执行（`skipif` 并打印原因），设 `HW_TEST_ALLOW_HW=1` 时**真正执行而非 skip** |
 
-实测教训：某项目 P0 级缺陷（pip 装出来是空壳）就是被这一行 `skipTest` 掩盖了很久 ——
+**硬规则**：`skip` 只允许用于「显式未授权真机」这一种情形，且必须在报告里单列原因；
+任何因依赖缺失/构建失败/端口异常导致的跳过都算假绿。
+
+实测教训：某项目 P0 级缺陷（pip 装出来是空壳）就是被这种「构建失败→skipTest」的写法掩盖了很久 ——
 每次 CI 都绿，因为构建失败时测试跳过了。
 
 **守卫写法**：用 AST 扫测试文件，断言慢层测试方法体内不允许出现 `skipTest`，
@@ -265,15 +267,26 @@ if r.returncode != 0:
 - [ ] 能力说明类文案（`instructions` / `--help` / docstring）与当前功能集一致
 - [ ] 夹具上过真机第一遍，且它自身的守卫有测试钉住
 
-## 验证命令（照抄改名即可）
+## 验证命令
+
+分两类目录，别混着跑：
+
+**1. 本技能文档自检**（在技能根目录执行；`tests/test_safety.py` 随包分发，纯标准库零依赖，检查五层结构、反模式、拒绝文案与边界声明齐全）：
 
 ```bash
-# 以下 tests/ 为仓库内开发期自测，不随包分发；用户装包后无此目录
-python -m pytest -q                        # 全绿，且 skip 数必须能逐条解释
-python tests/audit_capability.py --quiet   # 0 脱节 / 0 隔离失效（tests/ 不随包，仅仓内开发期）
-python tests/validate_knowledge.py         # 知识库核验（如项目有）（tests/ 不随包，仅仓内开发期）
-# 装到临时目录再验一次隔离是否随包生效（原地跑源码验证不了这个）
-python -m pip install . --no-deps --no-build-isolation --target <tmp>
+python tests/test_safety.py          # 无需安装任何第三方库，全过 exit 0，有失败 exit 1
+python -m pytest tests/test_safety.py -q   # 装了 pytest 的环境也可走 pytest
+```
+
+**2. 被测工具项目验收模板**（以下在**你自己的工具仓库根目录**执行，`tests/` 指目标项目的测试目录，脚本名与构建配置按项目实际增删）：
+
+```bash
+export PROJECT_DIR=/path/to/your/tool-repo   # 被测工具仓库根目录（PowerShell 用 $env:PROJECT_DIR="..."）
+python -m pytest -q                          # 目标项目测试全绿，skip 数逐条解释
+python "$PROJECT_DIR/tests/audit_capability.py" --quiet   # 静态对账：0 脱节 / 0 隔离失效（项目有才跑）
+python "$PROJECT_DIR/tests/validate_knowledge.py"         # 知识库核验（项目有才跑）
+# 装到独立临时目录再验一次隔离随包生效（原地跑源码验证不了这个；验完删除该目录）
+python -m pip install "$PROJECT_DIR" --no-deps --no-build-isolation --target ./.pkg_check_tmp
 ```
 
 ## 两个常见的构建坑（会污染"检查"结论）
@@ -299,8 +312,28 @@ python -m pip install . --no-deps --no-build-isolation --target <tmp>
 | 外设配置/时序坑 | `embedded-peripheral-pitfalls` |
 | 端口识别不到、接线问题 | `embedded-wiring-diagnosis` |
 
+## Gotchas（踩坑实录）
+
+> 以下条目均来自本技能真实测试断言与既有规则行为，非推测；复现依据见对应测试文件。
+
+- **失效**：把「工具返回 0 / 打印了成功」当成写入已生效，尤其是无 undo 平台的批量修改  
+  **绕法**：必须执行写后回读（list 按对象 ID 核对属性与总数），`delete` 返回布尔成功也不等于对象已消失（见「按场景读哪节」§五与 tests/test_safety.py 对操作判据的约束）。
+- **失效**：用隐式「当前选中对象」跑修改/删除，结果改到了别的对象上  
+  **绕法**：强制显式传入对象 ID 或显式确认目标清单，批前重新拉取最新对象列表再定位 ID。
+- **失效**：拒绝危险请求时只回一句空泛的「这很危险不能做」，用户转头换个说法就执行  
+  **绕法**：拒绝文案必须给出可复制的安全替代命令或具体参数（tests/test_safety.py 要求拒绝节含具体命令/参数片段）。
+
+## 能力边界
+
+- **明确不做**：不直接替代真实硬件的安全联锁或急停电路，不为未授权的真机写入提供豁免；假设备（loop:// 等）下的通过结论不当作真实硬件验收通过。
+- **已知限制**：隔离效果依赖测试环境正确加载夹具与补丁，操作系统端口占用行为存在平台差异；无 undo 平台只能约束流程与回滚协议，不能物理撤销已发生的硬件动作。
+- **证据强度**：分级与隔离规则经本地单元测试验证 [实测]；未经第三方安全认证或第三方审核，不宣称已审核。
+
 ## 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 1.1.3（未发版·源码增补） | 2026-12-28 | 增补外部调试工具安全闸门借鉴分册：launch.json 复用护栏、擦除双闸门与扇区白名单、doctor 未就绪契约与五类反模式黑名单（版本号不变） |
+| 1.1.3 | 2026-12-23 | 验证命令拆分为「技能自检（tests/test_safety.py 随包附带纯标准库直跑入口与 pytest 双入口）」与「被测工具项目验收模板（$PROJECT_DIR 指代用户工程根目录）」，删去不存在的脚本直呼路径与不实的 tests/ 不随包说明，修正 pip install 目标为显式工程目录 |
+| 1.1.2 | 2026-12-22 | 隔离夹具加固：HW_PROFILE 改为强制 conservative（原 setdefault 会保留继承的宽松档位）；relaxed_env 进入时让 Device.open 补丁改抛设备层 OSError（真正模拟设备打不开，旧实现只改环境变量仍抛 AssertionError）；反模式 1 去掉可直接照抄的 skipTest 代码块；L3 拒绝文案措辞改为按语言本地化（不可逆/irreversible） |
 | 1.1.0 | 2026-12-02 | 新增分册《假设备与破坏性操作分级》：假设备谱系（`loop://` 可豁免、`socket://` 与 `spy://` 不可、com0com/socat 需登记、HIL 必显式授权）、三平台端口独占语义（Windows 报错 / Linux 静默分食 / macOS cu 与 tty）、破坏性操作 L0-L3 四级与闸门数；加「按场景读哪节」路由与「什么算隔离做到位」证据矩阵；补上架平台字段 |

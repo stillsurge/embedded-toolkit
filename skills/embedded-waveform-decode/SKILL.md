@@ -1,11 +1,11 @@
 ---
 name: "embedded-waveform-decode"
-description: "把逻辑分析仪/Sigrok/PulseView 导出的 VCD 或 CSV 波形喂进来，离线解码 UART/I2C/SPI，输出帧表与判据：I2C 地址/数据 NACK、SCL 异常拉伸、UART 波特率偏差与帧错误、SPI CPOL/CPHA 不匹配、CS 未拉低、位宽不整。只读文件，不接仪器、不联网、不执行用户代码。只给一段波形时先解码并列出帧表与异常帧；要定位 NACK/乱码/读回全 FF 时逐帧给证据与下一步取证动作，采样率不足或通道缺失就明说判不出，不编造波形结论。Use when the user has a logic-analyzer export (.vcd/.csv) and asks why I2C NACKs, why SPI reads 0xFF, why UART garbles, or wants the bus frames decoded offline. 关键词：波形判读、逻辑分析仪、VCD、CSV、I2C NACK、SPI 读回 FF、UART 乱码、CPOL CPHA、时钟拉伸、总线解码。；已经有逻辑分析仪/示波器 VCD/CSV/.sr 抓包，要解码 UART/I2C/SPI 时使用。"
+description: "把逻辑分析仪/Sigrok/PulseView 导出的 VCD 或 CSV 波形喂进来，离线解码 UART/I2C/SPI，输出帧表与判据：I2C 地址/数据 NACK、SCL 异常拉伸、UART 波特率偏差与帧错误、SPI CPOL/CPHA 不匹配、CS 未拉低、位宽不整。只读波形文件，不接仪器、不联网、不执行用户代码。前提：用户必须提供逻辑分析仪/Sigrok 导出的 VCD 或 CSV 波形文件路径；只有一段协议字节报文、要核对协议字段含义或 CRC 字节序而没有波形文件时，不要触发本技能（直接输出 NONE）。只给一段波形时先解码并列出帧表与异常帧；要定位 NACK/乱码/读回全 FF 时逐帧给证据与下一步取证动作，采样率不足或通道缺失就明说判不出，不编造波形结论。Use when the user has a logic-analyzer export (.vcd/.csv) and asks why I2C NACKs, why SPI reads 0xFF, why UART garbles, or wants the bus frames decoded offline. 关键词：波形判读、逻辑分析仪、VCD、CSV、I2C NACK、SPI 读回 FF、UART 乱码、CPOL CPHA、时钟拉伸、总线解码。；已经有逻辑分析仪/示波器 VCD/CSV/.sr 抓包，要解码 UART/I2C/SPI 时使用。"
 license: "MIT"
 compatibility: "Python 3.10+，仅标准库，离线运行；不联网、不接仪器、不执行用户代码。"
 metadata:
   author: "fangcun"
-  version: "1.0.5"
+  version: "1.0.7"
   display_name: "波形离线判读"
   display_name_en: "Offline Waveform Decoder"
   examples_zh: "逻辑分析仪抓的 I2C 波形，从机一直 NACK，帮我看看；SPI 读回来全是 0xFF，是 CPOL/CPHA 配错了吗；串口收到的都是乱码，波特率实际是多少"
@@ -30,18 +30,20 @@ metadata:
 
 ## 命令
 
+下面示例直接读随包 `examples/` 里的合成采样（无需逻辑分析仪即可首跑：UART 发 `0x41`、I2C 写地址 `0x50` 与数据 `0x00 0x10`、SPI 发 `0xA5`）；分析自己抓的波形时把文件路径换成你的 `capture.vcd` / `capture.csv` 并改通道名即可。
+
 ```bash
 # UART：给数据通道与配置波特率
-python scripts/waveform.py uart capture.vcd --channel D0 --baud 115200
+python scripts/waveform.py uart examples/uart_capture.vcd --channel D0 --baud 115200
 
 # I2C：给 SCL/SDA 与配置频率（频率可选）
-python scripts/waveform.py i2c capture.csv --scl D0 --sda D1 --freq 400000
+python scripts/waveform.py i2c examples/i2c_capture.csv --scl D0 --sda D1 --freq 400000
 
 # SPI：给 SCK/MOSI/CS 与模式
-python scripts/waveform.py spi capture.vcd --sck D0 --mosi D1 --cs D2 --cpol 0 --cpha 0
+python scripts/waveform.py spi examples/spi_capture.vcd --sck D0 --mosi D1 --cs D2 --cpol 0 --cpha 0
 
-# 输出统一证据报告 / Markdown
-python scripts/waveform.py i2c capture.csv --scl D0 --sda D1 --report-json r.json --md-out r.md
+# 输出统一证据报告 / Markdown（输出到当前目录 r.json / r.md）
+python scripts/waveform.py i2c examples/i2c_capture.csv --scl D0 --sda D1 --report-json r.json --md-out r.md
 
 # .sr 默认最多 20M 采样；可调大（内存/耗时自付）
 python scripts/waveform.py --max-samples 50000000 uart big.sr --channel D0 --baud 115200
@@ -91,10 +93,33 @@ python scripts/waveform.py --max-samples 50000000 uart big.sr --channel D0 --bau
 - `.sr` 默认只读前 20M 采样（约 2s@10MHz）；超长抓包建议用 `sigrok-cli` 导出 CSV 或截取后再分析。
 - 零延迟 RTL 里 SCL 与 SDA 可能同刻变化：START/STOP 现在要求 SCL 在事件后仍为高，避免把 SCL 下降误判成 START；采样取边沿前值（真实硬件的 setup 语义）。RTL 从机若在上升沿同刻才驱动 ACK，可能需要加 1 个时间单位延迟后再抓。
 
+## 导出回读与风险标签（A1 / A15）
+
+- **风险标签（A15）**：读取 CSV/VCD/`.sr` 波形与解码输出为 `Read-Only / Headless`；指定 `--json-out`/`--md-out` 时仅导出报告文件（`Local-File-Write`），不修改原始波形。
+- **A1 写后回读步骤**：导出 JSON 报告后须重新用 `json.load` 读取确认包含 `frames` 与 `findings` 键且非截断；导出 Markdown 后确认文件字节数大于 0。退出码为 0 时仍须回读 `findings` 中是否含协议告警码。
+## Gotchas（踩坑实录）
+
+> 以下条目来自本技能真实测试断言、报错分支与已记录踩坑（标注对应测试文件可追溯）；标「待积累」的条目为当前尚无现场失败样本记录的部分，不虚编。
+
+- **失效**：VCD 里不同作用域下都有同名信号（如 `tb.tx` 与 `dut.tx`），直接用裸名 `tx` 去解析（测试断言重名时不给裸名别名，解析抛 `WaveError`）  
+  **绕法**：重名信号必须使用完整层次路径（如 `tb.tx` 与 `tb.dut.tx`）指定信号，不要靠裸名碰运气（`tests/test_waveform.py`）。
+- **失效**：分析零延迟 RTL 仿真导出的 VCD 时，看到 SCL 与 SDA 在同一时间戳同时跳变就当成 I2C START/STOP 判帧错误  
+  **绕法**：本技能解码器明确「同一时刻 SCL 与 SDA 同时变化不当 START」（`test_i2c_same_time_scl_sda_fall_is_not_start`）；排查时注意模拟延时与 RTL 零延迟模型的时序差异。
+- **失效**：解析 sigrok 文件遇到非法 `unitsize=0` 或损坏压缩包抛异常，或者以为 JSON 输出退出码 0 就所有帧都没协议告警  
+  **绕法**：元数据非法（采样位数/采样率为 0、非合法压缩包）会显式拒绝解析；即使退出码为 0，也必须检查 `findings` 中的 `UART-BAUD-001`/`UART-FRAME-001`/`SPI-CS-001` 等告警码。
+
+## 能力边界
+
+- **明确不做**：只做数字逻辑解码，不做模拟波形（上升沿、振铃、眼图）判读，不判毛刺/亚稳态根因；I2C 只解 7 位地址（不解 10 位地址与 SMBus PEC）；SPI 只按给定 CPOL/CPHA 采样不自动推断模式。
+- **已知限制**：采样率不足导致边沿丢失时工具不自动检测采样率是否足够，解码结果可信度依赖用户核对导出设置；VCD 同名信号必须写完整层次路径，.sr 默认只读前 20M 采样；物理波形本身畸变超出逻辑阈值判据时数字解码器无法识别。
+- **证据强度**：UART/I2C/SPI 解码、重名信号拒绝、零延迟同刻跳变与 .sr 解析边界经本地测试及真实仪器抓包样例验证 [实测]；未做第三方解码一致性认证，不宣称已审核。
+
 ## 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 1.0.7 | 2026-12-23 | 新增随包合成波形样例 examples/uart_capture.vcd（0x41@115200）、examples/i2c_capture.csv（0x50 写 0x00 0x10@400kHz）、examples/spi_capture.vcd（0xA5）并把主命令示例指向样例文件，用户无采样文件也能装包即跑且全部退出码 0（旧 capture.vcd 示例在干净环境下报 E_FILE） |
+| 1.0.6 | 2026-12-22 | 同步共享证据模块 etk_evidence：仅有未决 unknown 时结论改为 undetermined、退出码 3（不再当通过） |
 | 1.0.4 | 2026-12-03 | VCD/CSV 改流式逐行解析（去掉 512 MB 硬限制）；`.sr` 增加 numpy 向量化快路径（无 numpy 自动回退纯 Python）；`--max-samples` / `WAVEFORM_MAX_SAMPLES` 可调采样上限；CSV 时间列支持单字母单位 `10n/5u/2m`。新增 2 项回归 |
 | 1.0.3 | 2026-12-03 | `.sr` 解析加固：流式读 zip 成员（不再整块 read）、unitsize 限 1..16、samplerate 必须 >0、probe 名支持稀疏编号且上限 64、zip 损坏/IO 错误统一成 WaveError；文本波形 >512 MB 明确拒绝。新增 4 项回归 |
 | 1.0.2 | 2026-12-03 | 原生解析 sigrok `.sr`（zip + metadata + logic-1-*，probe1=bit0，默认 20M 采样）；真实仪器抓包验证：AT24C128 I2C `.sr` 解出 0x50，SSD1306 SPI `.sr` 解出初始化序列 `0xAE/0x20 0x10/0x81 0xFF/0xA8 0x3F…`；新增 `.sr` 合成回归 |

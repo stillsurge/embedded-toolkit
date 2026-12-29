@@ -13,7 +13,7 @@ import json
 import os
 import re
 
-__version__ = "1.1.0"
+__version__ = "1.1.4"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS_DIR = os.path.join(os.path.dirname(HERE), "assets")

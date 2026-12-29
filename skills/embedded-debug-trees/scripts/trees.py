@@ -21,7 +21,7 @@ import os
 import re
 import sys
 
-__version__ = "1.4.2"
+__version__ = "1.4.6"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.path.dirname(HERE), "assets", "trees.json")

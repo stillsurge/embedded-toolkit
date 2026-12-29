@@ -6,7 +6,7 @@ import json
 import math
 import sys
 
-__version__ = "1.2.1"
+__version__ = "1.2.3"
 
 
 def calculate_field_weakening(psi_f, Ls, Vbus, pole_pairs, rated_speed_rpm, max_speed_rpm):

@@ -274,3 +274,64 @@ def test_core_modes_still_work():
     assert out.returncode == 0
     d = _json.loads(out.stdout)
     assert d["current_loop"]["Kp"] == pytest.approx(1e-4 * 2 * math.pi * 1000, rel=1e-9)
+
+
+# ---------------------------------------------------------------- 文档与代码同步（v2.0.5）
+# 防止「代码加了护栏、文档不提」或「文档教用户调已迁出模式」再次发生。
+def _read_skill():
+    with open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8") as f:
+        return f.read()
+
+
+def _read_ref(name):
+    with open(os.path.join(ROOT, "references", name), encoding="utf-8") as f:
+        return f.read()
+
+
+def test_gotchas_section_present():
+    """SKILL.md 必须有 Gotchas 小节，且每条都是「一行失效模式 + 一行绕法」。"""
+    s = _read_skill()
+    assert "## Gotchas" in s, "SKILL.md 缺 Gotchas 小节"
+    body = s.split("## Gotchas", 1)[1].split("\n## ", 1)[0]
+    items = [ln for ln in body.splitlines() if ln.strip().startswith(("1.", "2.", "3.", "4.",
+                                                                    "5.", "6.", "7.", "8."))]
+    assert len(items) >= 8, "Gotchas 少于 8 条，实测 %d" % len(items)
+    for it in items:
+        assert "绕法" in it, "Gotchas 缺绕法：%s" % it[:40]
+
+
+def test_gotchas_cover_real_guardrails():
+    """Gotchas 必须覆盖代码里真实存在的护栏，不许写臆测内容。"""
+    s = _read_skill()
+    body = s.split("## Gotchas", 1)[1].split("\n## ", 1)[0]
+    for kw in ["pwm-freq", "J/Kt", "1.5Ts", "UNVERIFIED", "exit 3"]:
+        assert kw in body, "Gotchas 漏了护栏关键词：%s" % kw
+
+
+def test_refs_mark_moved_modes_as_moved():
+    """分册不得教用户调用已迁出模式（实测这些模式全部 exit 3）。"""
+    import re
+    MOVED = {"qformat", "export", "svpwm", "svpmw", "platform", "feedforward", "code",
+             "preset", "sensitivity", "tempcomp", "validate", "observer", "fieldweak",
+             "startup", "protection", "deadtime-comp", "multirate", "antiwindup", "discretize"}
+    for name in ("intake-guide.md", "result-reading.md"):
+        s = _read_ref(name)
+        for m in re.finditer(r"--mode[\s=]+([a-z0-9\-]+)", s):
+            mode = m.group(1)
+            if mode in MOVED:
+                line = s[:m.start()].count("\n")
+                ctx = s.splitlines()[line]
+                assert "迁出" in ctx or "exit 3" in ctx, (
+                    "%s 教用户调已迁出模式 %s 且未标注：%s" % (name, mode, ctx.strip()[:60]))
+
+
+def test_pwm_freq_guardrail_still_rejects_hz():
+    """Gotchas 第 1 条依赖的护栏必须还在：按 Hz 传 20000 要被拒绝，不给错结果。"""
+    import json as _json
+    import subprocess as _sp
+    out = _sp.run([sys.executable, os.path.join(ROOT, "main.py"), "--mode", "suggest-bw",
+                   "--pwm-freq", "20000"],
+                  capture_output=True, text=True, encoding="utf-8")
+    assert out.returncode == 2, "pwm-freq 护栏失效，exit=%d" % out.returncode
+    d = _json.loads(out.stdout)
+    assert "kHz" in d["error"]

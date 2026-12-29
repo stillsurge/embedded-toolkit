@@ -6,6 +6,56 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.7.3] - 2026-12-29
+
+### 变更
+
+本次为工作站源码同步发版：`src/skills` 的 41 个嵌入式技能同步进仓库，其中 7 个为 2026-12-29 新增收录的硬件技能（首发 1.0.0），其余为既有技能内容同步与版本对齐（版本以各技能 `metadata.version` 为准）。详细变更见各技能目录 diff。
+
+| 技能 | 版本 | 本次同步内容 |
+|---|---|---|
+| `component-pitfalls` | 1.1.3 | 六个分册（电源与充电 / 存储与内存 / 无线模块 / 传感器 / 接口与电平 / 电机与功率级），12 类芯片、40+ 条判据。 |
+| `embedded-code-generator` | 1.1.7 | 15 类 C 模块模板同源更新，518 项 gcc 断言；平台字段收敛。 |
+| `embedded-code-reviewer` | 1.2.7 | 新增 --nvic/--dma 项目级扫描、CI 扫描器与 SARIF 输出、CI 模板。 |
+| `embedded-debug-trees` | 1.4.6 | 11 棵树 / 74 节点补证据字段；新增根因纪律参考。 |
+| `embedded-driver-templates` | 1.1.4 | 驱动包路径压平修复、AT24C02/DS3231 新驱动、C 测试入口改为可直跑。 |
+| `embedded-fpga-sim` | 1.1.1 | 新增 FSM 模板与 testbench、UART 发送端 testbench。 |
+| `embedded-ota-toolkit` | 1.3.2 | 15 条规则收敛，证据库 / 包头格式 / 工具链三册拆分。 |
+| `embedded-peripheral-pitfalls` | 1.3.2 | 新增 I2S/SAI、QSPI/OSPI、COMP/OPAMP 等 18 个坑。 |
+| `embedded-production-test` | 1.2.1 | 新增量产异常处置手册（FPY/Cpk/停线阈值），spec_gen 支持 --form。 |
+| `embedded-register-lookup` | 1.11.6 | SVD 发现与查询更新；版本与平台线对齐。 |
+| `embedded-register-verify` | 1.17.8 | 真实 SVD 回归、nRF 寄存器命名支持、目录扫描防误报。 |
+| `embedded-timing-calc` | 1.1.5 | 新增 clock 命令（时钟树 + PLL 求解），18 颗芯片模型，.ioc 校验补齐。 |
+| `hw-pcb-review` | 1.3.1 | 新增 DFM / 认证清单 11+10 项，与既有 55 项检查合并。 |
+| `motor-pid-tuner` | 2.0.4 | 12 个核心整定模式，真机 CSV 分析、稳定性裕度、独立报告生成器。 |
+| `schematic-reader` | 1.1.7 | 新增 netlist 命令参考，Cadence / LcEDA 解析与回归脚本更新。 |
+| `cad-drawing-convert` | 1.1.6 | CAD 图纸与文档转换：DXF→PDF（白底黑线），PDF / Office / 图片互转与合并拆分。 |
+| `embedded-ai-governance` | 1.0.7 | 嵌入式 AI 协同治理：规则派生、分层依赖检查与模板（init/sync/check）。 |
+| `embedded-keil-build` | 1.1.2 | Keil MDK 工程与构建：散加载文件、内存 / 编译选项与下载失败排查。 |
+| `embedded-waveform-decode` | 1.0.7 | 逻辑分析仪 VCD / CSV / .sr 波形离线解码 UART / I2C / SPI，输出帧表与判据。 |
+| `embedded-wiring-diagnosis` | 1.1.2 | 硬件联调接线与上电前检查：最小系统、接口症状与排障树。 |
+| `hw-tool-safety-isolation` | 1.1.3 | 硬件工具与待测板安全隔离：隔离器件、限流 / 限压与防护清单。 |
+| `mcu-hardfault-live-verify` | 1.1.1 | MCU HardFault 现场验证：栈帧取证、故障注入与定位脚本。 |
+| `motor-advanced-control` | 1.2.3 | 电机高级控制策略：MTPA、弱磁、电压 / 电流极限圆与观测器增益。 |
+| `motor-codegen-suite` | 1.2.6 | 电机控制代码生成套件：FOC / 电流环 / 保护与 SVPWM 计算。 |
+| `motor-efficiency-map` | 1.1.2 | 电机效率地图：损耗模型、实测 CSV 拟合与工况效率查询。 |
+| `motor-identification` | 1.2.2 | 电机参数辨识：Rs / Ls / Ke / 惯量等辨识与验证。 |
+| `motor-mechatronics-calc` | 1.0.1 | 机电一体化计算：双惯量谐振、齿槽转矩与传动链。 |
+| `motor-powerstage-design` | 1.2.6 | 电机功率级设计：母线电容、制动、保护与器件选型计算。 |
+| `motor-ringing-analysis` | 1.0.1 | 开关节点振铃分析：寄生参数、RC 缓冲与 IDRIVE / EMI 判据。 |
+| `motor-selection-calc` | 1.0.2 | 电机本体选型计算：KV / Kt、反电动势、惯量匹配与功率。 |
+| `motor-thermal-design` | 1.0.1 | 电机驱动热设计：开关 / 导通 / 反向恢复损耗与结温估算。 |
+| `motor-type-calc` | 1.0.2 | 常见电机类型计算：有刷 / 步进 / 感应电机的转矩、转速与滑差。 |
+| `motor-waveform-analyze` | 1.0.1 | 电机相电流波形判读：THD、谐波与波形异常判据。 |
+| `silent-toolchain-failure-diagnosis` | 1.1.3 | 静默工具链失败诊断：先怀疑结论再排查环境、证据矩阵与交付模板。 |
+| `hw-dfm-release` | 1.0.0 | 新增技能：Gerber/钻孔原点平移缩放、BOM/CPL 对账、钢网面积比与拼板硬尺寸核算，含 IPC-D-356A 比对与阻抗四件套 Readme。 |
+| `hw-emc-precompliance` | 1.0.0 | 新增技能：λ/20 缝隙门槛、八类 EMC 排查顺序与统计背景、整改可量产门禁、GB/T 18268.1-2025 核对清单。 |
+| `hw-errata-check` | 1.0.0 | 新增技能：按型号与硅版本查勘误、代码触发模式扫描、原厂勘误表导入校验；内置 28 条官方核验条目。 |
+| `hw-fa-8d` | 1.0.0 | 新增技能：8D D1–D8 证据链核验、根因复现一致性、返修 CSV 失效模式 Pareto 与批次聚类候选。 |
+| `hw-part-selection` | 1.0.0 | 新增技能：替代料封装/功能脚序/参数余量/库存生命周期核对，兼占空比平均电流与电池续航预算。 |
+| `hw-sim-sanity` | 1.0.0 | 新增技能：仿真输出四级验收自检（收敛、NaN 拒绝、激励频率/走线延迟/LDO 压差、稳态窗口限值）。 |
+| `hw-spec-corner` | 1.0.0 | 新增技能：设计前规格与 corner 参数契约核对（min/max/unit/source 四要素、区间倒置、必需维度缺失）。 |
+
 ## [1.7.2] - 2026-12-17
 
 ### 变更

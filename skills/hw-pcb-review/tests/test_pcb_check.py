@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """hw-pcb-review 回归测试。
 
-断言：10 大类 55 项清单完整、每项有严重级别与查法、进度可跨会话续查、
-report 能出整改清单。所有进度写到 tmp_path，不污染用户目录。
+断言：13 大类 85 项清单完整、每项有严重级别与查法、进度可跨会话续查、
+report 能出整改清单、K/L/M 三类不被板型裁剪漏掉。所有进度写到 tmp_path，不污染用户目录。
 
 运行：python -m pytest tests -q
 """
@@ -18,8 +18,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SCRIPT = os.path.join(ROOT, 'scripts', 'pcb_check.py')
 
-EXPECTED_CLASSES = 10
-EXPECTED_ITEMS = 55
+EXPECTED_CLASSES = 13
+EXPECTED_ITEMS = 85
+# A–J 管布局对不对（55 项）；K 布线质量 6 / L 制板文件 10 / M 拼板可装配 8；A 补 3 / I 补 3
+EXPECTED_PER_CLASS = {
+    'A': 11, 'B': 5, 'C': 5, 'D': 7, 'E': 6, 'F': 4,
+    'G': 4, 'H': 3, 'I': 10, 'J': 6, 'K': 6, 'L': 10, 'M': 8,
+}
+# K/L/M 与板型无关（DRC 查不出），任何档都必查
+ALWAYS_CHECKED = 'KLM'
 
 
 def run(*args, cwd=None):
@@ -32,23 +39,33 @@ def run(*args, cwd=None):
 def test_list_counts():
     rc, out = run('list')
     assert rc == 0
-    items = re.findall(r'^\s+([A-J]\d+)\（(必改|待确认|提示)\）', out, re.M)
+    items = re.findall(r'^\s+([A-Z]\d+)\（(必改|待确认|提示)\）', out, re.M)
     assert len(items) == EXPECTED_ITEMS, '实际 %d 项' % len(items)
-    classes = re.findall(r'^-- 类 ([A-J]) --', out, re.M)
+    classes = re.findall(r'^-- 类 ([A-Z]) --', out, re.M)
     assert len(classes) == EXPECTED_CLASSES, '实际 %d 类' % len(classes)
+
+
+def test_per_class_counts():
+    """每类项数固定——防止加项时漏同步 SKILL.md 与裁剪档。"""
+    rc, out = run('list')
+    assert rc == 0
+    got = {}
+    for m in re.finditer(r'^\s+([A-Z])\d+\（', out, re.M):
+        got[m.group(1)] = got.get(m.group(1), 0) + 1
+    assert got == EXPECTED_PER_CLASS, '各类项数不符：%s' % got
 
 
 def test_every_item_has_level_and_text():
     rc, out = run('list')
     for line in out.splitlines():
-        m = re.match(r'^\s+([A-J]\d+)\（(必改|待确认|提示)\）(.+)$', line)
+        m = re.match(r'^\s+([A-Z]\d+)\（(必改|待确认|提示)\）(.+)$', line)
         if m:
             assert len(m.group(3).strip()) >= 8, '条目 %s 描述过短' % m.group(1)
 
 
 def test_item_ids_unique():
     rc, out = run('list')
-    ids = re.findall(r'^\s+([A-J]\d+)\（', out, re.M)
+    ids = re.findall(r'^\s+([A-Z]\d+)\（', out, re.M)
     assert len(ids) == len(set(ids)), '条目 id 重复'
 
 
@@ -155,3 +172,62 @@ def test_profiles_lists_every_profile():
 def test_bad_profile_rejected(tmp_path):
     rc, out = run('run', '--board', 'x', '--profile', 'nope', cwd=str(tmp_path))
     assert rc != 0, '非法档名应被 argparse 拒绝'
+
+
+def test_klm_never_trimmed_by_profile(tmp_path):
+    """K/L/M 三类与板型无关（DRC 查不出），任何裁剪档都不得把它们判成 na。
+
+    这是本轮改造的核心断言：板型裁剪只该省掉 D/J 这类真不适用项，
+    不能顺手把布线质量、制板文件、拼板可装配性一起省掉。
+    """
+    for prof in ('mcu-low', 'mcu-mixed', 'highspeed', 'power', 'rf'):
+        board = 'klm_%s' % prof.replace('-', '_')
+        rc, out = run('run', '--board', board, '--profile', prof, '--answers', 'y',
+                      cwd=str(tmp_path))
+        assert rc == 0, out
+        d = _state(tmp_path, board)
+        for cid in ('K1', 'L1', 'M1'):
+            assert d.get(cid, {}).get('result') != 'na', \
+                '%s 档把 %s 裁掉了（K/L/M 必须全档必查）' % (prof, cid)
+            assert 'profile 裁剪' not in d.get(cid, {}).get('note', ''), \
+                '%s 档给 %s 打了裁剪备注' % (prof, cid)
+
+
+def test_klm_still_trims_dj_for_low_speed(tmp_path):
+    """反向确认：裁剪逻辑没被改坏——mcu-low 仍应裁掉 D/J。"""
+    rc, out = run('run', '--board', 'klm_neg', '--profile', 'mcu-low', '--answers', 'y',
+                  cwd=str(tmp_path))
+    assert rc == 0, out
+    d = _state(tmp_path, 'klm_neg')
+    assert d['D1']['result'] == 'na', 'mcu-low 应裁掉 D 类'
+    assert d['J1']['result'] == 'na', 'mcu-low 应裁掉 J 类'
+
+
+def test_klm_items_have_severity_and_story():
+    """K/L/M 每项必须有级别与判据——这类是 DRC 盲区，判据空了就等于没查。"""
+    rc, out = run('list')
+    assert rc == 0
+    for cid in ('K1', 'K4', 'K6', 'L1', 'L10', 'M1', 'M7'):
+        m = re.search(r'^\s+%s\（(必改|待确认|提示)\）(.+)$' % cid, out, re.M)
+        assert m, '%s 未出现在清单里' % cid
+        assert len(m.group(2).strip()) >= 20, '%s 判据过短' % cid
+
+
+def test_klm_must_fix_items_present():
+    """K/L/M 的必改项必须存在——本轮新增的判据里，最致命的几条不能只写成提示。"""
+    rc, out = run('list')
+    must = {'K1': '必改', 'K2': '必改', 'K4': '必改', 'K6': '必改',
+            'L1': '必改', 'L3': '必改', 'L4': '必改', 'L5': '必改',
+            'L7': '必改', 'L8': '必改', 'L9': '必改', 'L10': '必改',
+            'M1': '必改', 'M2': '必改', 'M6': '必改', 'M7': '必改', 'M8': '必改'}
+    for cid, sev in must.items():
+        m = re.search(r'^\s+%s\（(必改|待确认|提示)\）' % cid, out, re.M)
+        assert m, '%s 缺失' % cid
+        assert m.group(1) == sev, '%s 级别应为 %s，实际 %s' % (cid, sev, m.group(1))
+
+
+def test_new_supplements_in_a_and_i():
+    """A 类补 3 项（静态偏置电流/续航反算/阻抗四件套）、I 类补 3 项（钢网/面积比/过孔开窗）。"""
+    rc, out = run('list')
+    for cid in ('A9', 'A10', 'A11', 'I8', 'I9', 'I10'):
+        assert re.search(r'^\s+%s\（' % cid, out, re.M), '%s 缺失' % cid

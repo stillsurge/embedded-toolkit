@@ -535,7 +535,7 @@ def normal_specs():
         "NVIC_SetPriorityGrouping(3);",
         "NVIC_EnableIRQ(USART1_IRQn);",
     ])
-    add("n28", "EXTI：|= 置挂起位（掩码组合）", ["EXTI->PR |= EXTI_PR_P0 | EXTI_PR_P1;"])
+    add("n28", "EXTI：写 1 清挂起位（直接赋值，掩码组合）", ["EXTI->PR = EXTI_PR_P0 | EXTI_PR_P1;"])
     add("n29", "NVIC：ISER0 写 + 分组一次", [
         "NVIC->ISER0 = 0x00000001;",
         "NVIC_SetPriorityGrouping(3);",

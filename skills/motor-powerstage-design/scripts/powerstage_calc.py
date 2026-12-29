@@ -43,10 +43,21 @@ def brake_resistor(vdc, pmax, v_chop_delta=None):
         # 现场"下调 20~30V"指的是相对【过压保护阈值】，不是相对额定母线电压。
         # 过压阈值按 motor-advanced-control protection 的 1.2×Vbus 口径取，本工具只做初选提示。
         ov_trip = vdc * 1.2
+        chop_on = round(ov_trip - v_chop_delta, 2)
+        # 2026-12-22 修（ClawHub 复审）：开启电压必须高于额定母线，否则制动电阻会持续导通
+        # （母线电压一直被放掉、电阻过热），直接拒绝该输入组合而不是照算。
+        if v_chop_delta <= 0:
+            return {"error": "--chop-delta 必须为正（收到 %g）" % v_chop_delta,
+                    "hint": "开启电压 = 1.2×Vdc − chop_delta，应落在 Vdc 与 1.2×Vdc 之间"}
+        if chop_on <= vdc:
+            return {"error": "斩波开启电压 %.2fV 不高于额定母线 %.2fV：制动电阻会持续导通/过热，拒绝输出该组合" % (chop_on, vdc),
+                    "ov_trip_reference_V": round(ov_trip, 2),
+                    "chop_on_voltage_V": chop_on,
+                    "hint": "减小 --chop-delta（常用 20~30V）或核对 --vdc"}
         out["ov_trip_reference_V"] = round(ov_trip, 2)
-        out["chop_on_voltage_V"] = round(ov_trip - v_chop_delta, 2)
+        out["chop_on_voltage_V"] = chop_on
         out["chop_note"] = ("现场常把斩波开启电压相对过压阈值(1.2×Vbus)下调 20~30V 提前泄放（Q17）；"
-                            "此处按 %gV 过压参考计算" % ov_trip)
+                            "此处按 %gV 过压参考计算；开启电压必须 > 额定母线" % ov_trip)
     out["chop_freq_range_kHz"] = [1, 10]
     out["caveats"] = [
         "Rb≈Vdc²/Pmax 是初选，功率按最恶劣工况（持续下放/反复急停）校核，不是按峰值那一下",
@@ -56,28 +67,68 @@ def brake_resistor(vdc, pmax, v_chop_delta=None):
     return out
 
 
-def sampling_window(deadtime_ns, driver_delay_ns, opamp_settle_ns, adc_hold_ns):
-    """单电阻电流采样的最小有效窗口 Tmin（调试经验第2条）。"""
+def sampling_window(deadtime_ns, driver_delay_ns, opamp_settle_ns, adc_hold_ns,
+                    window_ns=None):
+    """单电阻电流采样的最小有效窗口 Tmin（调试经验第2条）。
+
+    2026-12-22 fix（ClawHub 复审 SDI-1）：
+      - 四项延迟任一缺失(<=0) → UNVERIFIED + 列出所缺输入（不再按 0 求和给 PASS）；
+      - 仅给出 Tmin（四段延迟和）还不能判定“窗口够不够”：必须同时有实测/设计的
+        有效矢量窗口 --window-ns，才给出 PASS/FAIL；没给 window_ns 时结论为
+        UNVERIFIED（避免只凭延迟之和就报 PASS 误导选型）。
+    """
     vals = [deadtime_ns, driver_delay_ns, opamp_settle_ns, adc_hold_ns]
     if any(v < 0 for v in vals):
         return {"error": "各项延迟不可为负", "hint": "单位 ns"}
+    missing = [n for n, v in zip(("--deadtime-ns", "--driver-delay-ns",
+                                  "--opamp-settle-ns", "--adc-hold-ns"), vals) if v <= 0]
+    if missing:
+        return {
+            "Tmin_ns": None,
+            "Tmin_us": None,
+            "verdict": {
+                "item": "采样窗口下限",
+                "status": "UNVERIFIED",
+                "reason": "缺采样时序输入（%s）：缺任何一项都不给结论，不以 0 代替测量值"
+                          % "、".join(missing),
+            },
+            "required_input": missing,
+            "source": "awesome-FOC 调试与测量经验 第2条",
+        }
     tmin = sum(vals)
-    return {
+    out = {
         "Tmin_ns": tmin,
         "Tmin_us": round(tmin / 1000.0, 4),
         "formula": "Tmin ≈ 死区 + 驱动延迟 + 运放建立 + ADC 采样保持 = %d ns" % tmin,
         "source": "awesome-FOC 调试与测量经验 第2条",
-        "verdict": {
-            "item": "采样窗口下限",
-            "status": "PASS" if tmin <= 5000 else "UNVERIFIED",
-            "reason": ("Tmin=%.1fµs；有效矢量窗口必须大于它，否则低速进入不可观测区"
-                       % (tmin / 1000.0)),
-        },
         "caveats": [
-            "本工具不计算有效矢量窗口实际长度（与调制策略和占空比相关），需自行用示波器在零矢量区间确认",
+            "本工具不计算有效矢量窗口实际长度（与调制策略和占空比相关），需自行用示波器在零矢量区间确认，或传 --window-ns",
             "采样点放在 PWM 中点/下溢时刻（零矢量区间）——开关瞬态已过，采到周期平均电流",
         ],
     }
+    if window_ns is None:
+        out["verdict"] = {
+            "item": "采样窗口下限",
+            "status": "UNVERIFIED",
+            "reason": "已算出 Tmin=%.1fµs，但未给实际有效矢量窗口 --window-ns："
+                      "只有延迟之和还不能判窗口够不够（不凭 Tmin 单独报 PASS）"
+                      % (tmin / 1000.0),
+        }
+        out["required_input"] = ["实测/设计的有效矢量窗口 --window-ns (ns)"]
+        return out
+    if window_ns <= 0:
+        return {"error": "--window-ns 必须为正（单位 ns）"}
+    ok = window_ns >= tmin
+    out["window_ns"] = window_ns
+    out["margin_ns"] = round(window_ns - tmin, 1)
+    out["verdict"] = {
+        "item": "采样窗口下限",
+        "status": "PASS" if ok else "FAIL",
+        "reason": "有效窗口 %.1fµs vs Tmin %.1fµs（余量 %.1fµs）%s"
+                  % (window_ns / 1000.0, tmin / 1000.0, (window_ns - tmin) / 1000.0,
+                     "" if ok else "：窗口不足，低速段会进入不可观测区"),
+    }
+    return out
 
 
 def bus_cap_ripple(i_ripple_a, freq_hz, dv_allow=None, esr_ohm=None):
@@ -177,9 +228,24 @@ def current_recon(ia, ib, theta_el_deg=None, offset_a=0.0, offset_b=0.0, ic=None
 
 
 def mosfet_vds_margin(vbus, spike_v, device_vds=None):
-    """功率管耐压裕量判据（Q15）：按母线+尖峰留裕量，档位 1200/1700/3300V。"""
-    if vbus <= 0 or spike_v < 0:
+    """功率管耐压裕量判据（Q15）：按母线+尖峰留裕量，档位 1200/1700/3300V。
+
+    2026-12-22 fix（ClawHub 复审 SDI-1）：未给 --spike（None）时不再按 0V 当尖峰
+    给出 PASS/档位建议，改为 UNVERIFIED 并列出所缺输入。
+    """
+    if vbus <= 0 or (spike_v is not None and spike_v < 0):
         return {"error": "Vbus 必须为正、尖峰不可为负"}
+    if spike_v is None:
+        return {
+            "vbus_V": vbus,
+            "spike_V": None,
+            "min_required_V": None,
+            "suggested_tier_V": None,
+            "verdict": {"item": "功率管耐压裕量", "status": "UNVERIFIED",
+                        "reason": "缺 --spike（开关尖峰电压）：不按 0V 假设尖峰，不给裕量结论与档位建议"},
+            "required_input": ["开关尖峰电压 --spike (V)，需实测或按最恶劣工况给出"],
+            "source": "awesome-FOC interview Q15",
+        }
     need = vbus + spike_v
     tiers = [60, 100, 150, 200, 250, 300, 400, 500, 600, 650, 800, 1200, 1700, 3300]
     pick = next((t for t in tiers if t >= need * 1.2), None)
@@ -223,6 +289,163 @@ def _check_positive(**kwargs):
             return "--%s 必须为正（收到 %g）" % (name.replace("_", "-"), v)
     return None
 
+
+def _a7_all_actions(parser):
+    stack, seen, out = [parser], set(), []
+    while stack:
+        p = stack.pop()
+        for a in p._actions:
+            if id(a) in seen:
+                continue
+            seen.add(id(a))
+            if a.__class__.__name__ == "_SubParsersAction":
+                stack.extend(a.choices.values())
+            else:
+                out.append(a)
+    return out
+
+
+def _a7_register(parser):
+    """注册 opt-in A7/A15 参数；子解析器用 SUPPRESS 默认值避免覆盖主解析器已传值。"""
+    parser.add_argument("--input-spec", default=None, metavar="FILE",
+                        help="参数来源 JSON：{参数名: {value, unit, source}}，键名为选项 dest（- 换下划线）")
+    parser.add_argument("--strict-input", action="store_true", default=False,
+                        help="A7 严格档：拒绝一切未经 --input-spec 提供来源的裸数字 CLI 参数（退出码 2）")
+    parser.add_argument("--risk-label", action="store_true", default=False,
+                        help="A15 可选：在输出 JSON 附加 riskLabel（Read-Only / Local-File-Write）")
+    for sub in list(parser._actions):
+        if sub.__class__.__name__ == "_SubParsersAction":
+            for sp in sub.choices.values():
+                if any(a.dest == "input_spec" for a in sp._actions):
+                    continue
+                sp.add_argument("--input-spec", default=argparse.SUPPRESS, metavar="FILE")
+                sp.add_argument("--strict-input", action="store_true", default=argparse.SUPPRESS)
+                sp.add_argument("--risk-label", action="store_true", default=argparse.SUPPRESS)
+
+
+def _a7_err(msg):
+    return {"error": msg, "code": "E_INPUT_SOURCE"}
+
+
+def _a7_bad_const(tok):
+    raise ValueError("input-spec 禁止非有限常量 %s（NaN/Infinity）" % tok)
+
+
+def _a7_nonfinite_ns(ns):
+    for k, v in vars(ns).items():
+        if isinstance(v, float) and not math.isfinite(v):
+            return k
+        if isinstance(v, (list, tuple)) and any(
+                isinstance(x, float) and not math.isfinite(x) for x in v):
+            return k
+    return None
+
+
+def _a7_result_nonfinite(obj):
+    if isinstance(obj, float):
+        return not math.isfinite(obj)
+    if isinstance(obj, dict):
+        return any(_a7_result_nonfinite(v) for v in obj.values())
+    if isinstance(obj, (list, tuple)):
+        return any(_a7_result_nonfinite(v) for v in obj)
+    return False
+
+
+def _a7_apply(parser, ns, argv=None):
+    spec_path = getattr(ns, "input_spec", None)
+    strict = bool(getattr(ns, "strict_input", False))
+    inputs_used = {}
+    if spec_path or strict:
+        spec = {}
+        if spec_path:
+            try:
+                with open(spec_path, encoding="utf-8") as fh:
+                    spec = json.load(fh, parse_constant=_a7_bad_const)
+            except Exception as exc:
+                return _a7_err("--input-spec 读取失败：%s" % exc), {}
+            if not isinstance(spec, dict):
+                return _a7_err("--input-spec 顶层必须是对象"), {}
+        actions = {a.dest: a for a in _a7_all_actions(parser) if a.dest != "help"}
+        for raw_k, entry in spec.items():
+            k = str(raw_k).lstrip("-").replace("-", "_")
+            if not isinstance(entry, dict):
+                return _a7_err("参数 %s 必须是 {value,unit,source} 对象" % raw_k), {}
+            v = entry.get("value")
+            valid_num = (isinstance(v, (int, float)) and not isinstance(v, bool)
+                         and math.isfinite(v))
+            valid_list = (isinstance(v, list) and len(v) > 0 and all(
+                isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+                for x in v))
+            if not (valid_num or valid_list):
+                return _a7_err("参数 %s 的 value 必须是有限数值或数值数组（拒布尔与 NaN/Infinity）" % raw_k), {}
+            if not str(entry.get("unit") or "").strip() or not str(entry.get("source") or "").strip():
+                return _a7_err("参数 %s 的 unit 与 source 不能为空" % raw_k), {}
+            if k not in actions or not hasattr(ns, k):
+                return _a7_err("未知参数名 %s（须对应已声明的 CLI 选项 dest）" % raw_k), {}
+            if isinstance(v, list) and not (actions[k].nargs in ("+", "*") or
+                                            (isinstance(actions[k].nargs, int) and actions[k].nargs > 1)):
+                return _a7_err("参数 %s 是单值参数，不能传数组 value" % raw_k), {}
+            setattr(ns, k, v)
+            inputs_used[k] = {"value": v, "unit": str(entry["unit"]).strip(),
+                              "source": str(entry["source"]).strip()}
+        if strict:
+            num_acts = {}
+            for _a in _a7_all_actions(parser):
+                if _a.type in (int, float):
+                    for _o in _a.option_strings:
+                        num_acts[_o] = _a
+            toks = list(argv) if argv is not None else sys.argv[1:]
+            _i = 0
+            while _i < len(toks):
+                _opt = toks[_i].split("=", 1)[0]
+                if _opt in num_acts:
+                    _act = num_acts[_opt]
+                    _dest = _act.dest
+                    if not _act.required or _dest not in inputs_used:
+                        return _a7_err("严格模式拒绝裸数字参数 %s，请用 --input-spec 提供 {value,unit,source}" % _opt), {}
+                    _vals = []
+                    if "=" in toks[_i]:
+                        _vals = [toks[_i].split("=", 1)[1]]
+                    else:
+                        _j = _i + 1
+                        while _j < len(toks) and not toks[_j].startswith("--"):
+                            _vals.append(toks[_j])
+                            _j += 1
+                    _spec_val = inputs_used[_dest]["value"]
+                    try:
+                        if isinstance(_spec_val, list):
+                            _same = [float(x) for x in _vals] == [float(x) for x in _spec_val]
+                        else:
+                            _same = (len(_vals) == 1 and float(_vals[0]) == float(_spec_val))
+                    except Exception:
+                        _same = False
+                    if not _same:
+                        return _a7_err("严格模式参数 %s 的 CLI 占位值与 --input-spec 不一致，禁止静默忽略输入" % _opt), {}
+                _i += 1
+    _nf_key = _a7_nonfinite_ns(ns)
+    if _nf_key is not None:
+        return _a7_err("参数 %s 含非有限数值（NaN/Infinity），请输入有限实数" % _nf_key), {}
+    return None, inputs_used
+
+
+def _a7_risk_label(ns):
+    for attr in ("out", "output", "json_out", "out_file", "report_path", "html_out"):
+        if getattr(ns, attr, None):
+            return "Local-File-Write"
+    return "Read-Only / Headless"
+
+
+def _a7_echo_stderr(ns, inputs_used):
+    import sys as _s
+    payload = {}
+    if inputs_used:
+        payload["inputsWithSource"] = inputs_used
+    if getattr(ns, "risk_label", False):
+        payload["riskLabel"] = _a7_risk_label(ns)
+    if payload:
+        _s.stderr.write(json.dumps({"a7Provenance": payload}, ensure_ascii=False) + "\n")
+
+
 def main():
     p = argparse.ArgumentParser(description="功率级与采样链路选型计算（L0/L1）")
     p.add_argument("--calc", required=True,
@@ -244,19 +467,24 @@ def main():
     p.add_argument("--driver-delay-ns", type=float, default=0)
     p.add_argument("--opamp-settle-ns", type=float, default=0)
     p.add_argument("--adc-hold-ns", type=float, default=0)
+    p.add_argument("--window-ns", type=float, default=None,
+                   help="sampling-window：实测/设计的有效矢量窗口 ns（给出才判 PASS/FAIL）")
     p.add_argument("--i-ripple", type=float, default=0)
     p.add_argument("--freq", type=float, default=0)
-    p.add_argument("--spike", type=float, default=0, help="开关尖峰 V")
+    p.add_argument("--spike", type=float, default=None, help="开关尖峰 V（必填，缺则 UNVERIFIED）")
     p.add_argument("--vds", type=float, help="待选器件耐压 V")
+    _a7_register(p)
     args = p.parse_args()
+    _a7_err_obj, _a7_inputs = _a7_apply(p, args, sys.argv[1:])
+    if _a7_err_obj is not None:
+        print(json.dumps(_a7_err_obj, ensure_ascii=False))
+        return 2
     # 2026-12-09 修复：本 CLI 的 i-ripple/freq 默认 0（仅 bus-cap 需要），
     # 旧代码把它们连同从别处复制来的键一起做全局正性校验，导致 brake-resistor /
     # sampling-window / vds-margin 三个官方示例一律被拦 "--i-ripple 必须为正（收到 0）"。
     # 键列表收敛到本 CLI 真实存在且必须为正的三个量；其余量由各计算函数内部
     # 的 <=0 / <0 校验兜底，护栏不放松。
-    _bad = _check_positive(**{
-        k: getattr(args, k, None) for k in ("vdc", "pmax", "vds", "dv_allow")
-    })
+    _bad = _check_positive(**{k: args.__dict__.get(k) for k in ("vdc", "pmax", "vds", "dv_allow")})
     if _bad:
         print(json.dumps({"error": _bad, "hint": "物理参数无意义时不给假结果，请修正输入"}, ensure_ascii=False))
         return 1
@@ -271,7 +499,8 @@ def main():
         out = brake_resistor(args.vdc, args.pmax, args.chop_delta)
     elif args.calc == "sampling-window":
         out = sampling_window(args.deadtime_ns, args.driver_delay_ns,
-                              args.opamp_settle_ns, args.adc_hold_ns)
+                              args.opamp_settle_ns, args.adc_hold_ns,
+                              window_ns=args.window_ns)
     elif args.calc == "bus-cap":
         out = bus_cap_ripple(args.i_ripple, args.freq, dv_allow=args.dv_allow, esr_ohm=args.esr)
     elif args.calc == "current-recon":
@@ -284,7 +513,16 @@ def main():
         out = mosfet_vds_margin(args.vdc, args.spike, args.vds)
 
     out["schema"] = SCHEMA_VERSION
-    print(json.dumps(out, ensure_ascii=False, indent=2))
+    if isinstance(out, dict):
+        if _a7_inputs:
+            out["inputsWithSource"] = _a7_inputs
+        if getattr(args, "risk_label", False):
+            out["riskLabel"] = _a7_risk_label(args)
+    if _a7_result_nonfinite(out):
+        print(json.dumps({"error": "计算结果含非有限数值（NaN/Infinity），拒绝输出非标准 JSON",
+                          "code": "E_NONFINITE_RESULT"}, ensure_ascii=False, allow_nan=False))
+        return 2
+    print(json.dumps(out, ensure_ascii=False, indent=2, allow_nan=False))
     return 0 if "error" not in out else 1
 
 

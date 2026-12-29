@@ -2,7 +2,7 @@
 """schematic-reader 回归测试（pytest 入口）。
 
 两条线：
-1. 内置 run_regression.py --quick 必须全绿（含坏文件矩阵、P0 静默吞错防线、安装目录同步）；
+1. 内置 run_regression.py --quick 必须全绿（含坏文件矩阵、P0 静默吞错防线；安装目录同步与本机部署状态解耦，单元测试中跳过）；
 2. 解析器 CLI 契约：--help 不崩、缺文件/坏文件必须非 0 退出并说清原因。
 
 样例图纸（testdata/）不随仓库分发，缺样例时 run_regression 标 SKIP 而非 FAIL，
@@ -31,7 +31,7 @@ def run(args, timeout=300):
 
 
 def test_builtin_regression_all_green():
-    rc, out = run([os.path.join(SCRIPTS, 'run_regression.py'), '--quick'])
+    rc, out = run([os.path.join(SCRIPTS, 'run_regression.py'), '--quick', '--skip-deploy-check'])
     assert 'FAIL 0' in out, out[-3000:]
     assert rc == 0
 

@@ -67,3 +67,106 @@ def test_dependency_declared():
 
 def test_boundary_present():
     assert "不用于：" in TEXT, "缺边界声明"
+
+
+def test_selftest_runs_without_third_party_deps():
+    p = subprocess.run([sys.executable, ENTRY, "--selftest"], cwd=ROOT,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert p.returncode == 0, f"--selftest 失败: {p.stdout}\n{p.stderr}"
+    assert '"selftest": "ok"' in p.stdout
+
+
+def test_command_index_table_uses_real_subcommands():
+    """主文档索引表里的子命令名必须是脚本真实子命令（防 merge/diff/pdf2docx 伪名回归）。"""
+    help_out = help_text()
+    real_cmds = set()
+    for ln in help_out.splitlines():
+        m = re.match(r"^\s{2}([a-z][a-z0-9]{2,})\s{2,}\S", ln)
+        if m:
+            real_cmds.add(m.group(1))
+    sec = TEXT.split("## 命令索引", 1)[1].split("##", 1)[0]
+    bad = []
+    for ln in sec.splitlines():
+        if not ln.startswith("|"):
+            continue
+        cells = [c.strip() for c in ln.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        toks = re.findall(r"`([a-z][a-z0-9]{2,})`", cells[1])
+        for t in toks:
+            if t not in real_cmds:
+                bad.append(t)
+    assert not bad, f"索引表写了不存在的子命令: {bad}"
+
+
+def test_pdfmerge_directory_modes_and_self_exclusion():
+    """目录合并支持位置参数/--directory/旧 -d 非整数目录兼容，且重跑不把产物再合进去。"""
+    import tempfile
+    try:
+        from pypdf import PdfWriter, PdfReader
+    except ImportError:
+        return  # 无 pypdf 环境只验纯标准库自检，合并逻辑由带依赖环境验证
+    with tempfile.TemporaryDirectory(prefix="cad_pdfmerge_test_") as td:
+        src_dir = os.path.join(td, "图纸目录")
+        os.makedirs(src_dir)
+        for name in ("b.pdf", "a.pdf"):
+            w = PdfWriter()
+            w.add_blank_page(width=595, height=842)
+            with open(os.path.join(src_dir, name), "wb") as f:
+                w.write(f)
+
+        def page_count(path):
+            return len(PdfReader(path).pages)
+
+        # 1) 位置参数目录，默认输出在目录内
+        p = subprocess.run([sys.executable, ENTRY, "pdfmerge", src_dir], cwd=td,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert p.returncode == 0, p.stdout + p.stderr
+        out_default = os.path.join(src_dir, f"合并_{os.path.basename(src_dir)}.pdf")
+        assert page_count(out_default) == 2, "默认合并应为 2 页"
+
+        # 2) 重跑同一命令：产物不得把自己再合进去（仍须 2 页而非 4 页）
+        p2 = subprocess.run([sys.executable, ENTRY, "pdfmerge", src_dir], cwd=td,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert p2.returncode == 0 and page_count(out_default) == 2, "重跑合并页数发生翻倍！"
+
+        # 3) --directory 显式指定 + 输出到目录外
+        out_ext = os.path.join(td, "explicit.pdf")
+        p3 = subprocess.run([sys.executable, ENTRY, "pdfmerge", "--directory", src_dir, "-o", out_ext], cwd=td,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert p3.returncode == 0 and page_count(out_ext) == 2, p3.stdout + p3.stderr
+
+        # 4) 旧误写 pdfmerge -d <非整数目录> 兼容转目录并给提示
+        out_legacy = os.path.join(td, "legacy.pdf")
+        p4 = subprocess.run([sys.executable, ENTRY, "pdfmerge", "-d", src_dir, "-o", out_legacy], cwd=td,
+                            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        assert p4.returncode == 0 and page_count(out_legacy) == 2, p4.stdout + p4.stderr
+        assert "[INFO]" in p4.stdout, "旧 -d 目录写法应给出提示"
+
+
+def test_find_cjk_font_honors_env_override():
+    import importlib.util
+    import tempfile
+    spec = importlib.util.spec_from_file_location("cad_convert_mod", ENTRY)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    old = os.environ.get("CAD_CJK_FONT")
+    with tempfile.TemporaryDirectory(prefix="cad_font_test_") as td:
+        fake_font = os.path.join(td, "my_cjk_font.ttf")
+        open(fake_font, "wb").write(b"fake-font-header")
+        try:
+            os.environ["CAD_CJK_FONT"] = fake_font
+            got = mod._find_cjk_font()
+            assert got is not None and str(got) == fake_font, f"未优先采用 CAD_CJK_FONT: {got}"
+        finally:
+            if old is None:
+                os.environ.pop("CAD_CJK_FONT", None)
+            else:
+                os.environ["CAD_CJK_FONT"] = old
+
+
+if __name__ == "__main__":
+    for _name in sorted(n for n in list(globals()) if n.startswith("test_")):
+        globals()[_name]()
+        print("[PASS]", _name)
+    print("all tests passed")

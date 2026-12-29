@@ -1,15 +1,17 @@
 ---
 name: "embedded-fpga-sim"
-description: "RTL 仿真工作台：通用 testbench 骨架（时钟复位/超时看门狗/VCD dump）、常用模块模板（计数器/FIFO 四状态/CDC 打两拍/SPI·UART 收发）、仿真判读要点（X 态传播/复位完整性/状态机非法态）、状态机四件事验法与「仿真过、综合后不一样」12 条预检、Gowin Simulation 注意事项。管综合之前——RTL 功能确认靠仿真，不靠综合后调试。只要 testbench 骨架时直接给；要跑通仿真时编到 iverilog 真跑一遍并给波形判据，不跑就说没跑。不用于：综合与布局布线（属 EDA 工具链，本技能只到 RTL 仿真）、时序收敛结论（用专家包内 embedded-fpga-trees）、板级接线问题（用 embedded-wiring-diagnosis）。"
+description: "Verilog/RTL 仿真与 testbench 编写验证工作台：通用 testbench 骨架（时钟复位/超时看门狗/VCD dump）、FIFO 四状态/CDC 打两拍/SPI·UART 模板、有限状态机非法态断言（assertion）编写与恢复测试、仿真 testbench 激励是否真正加到 DUT 端口核对、X 态传播与复位完整性判读、「仿真过综合后不一样」12 条预检、iverilog/vvp 离线编译真跑、Gowin Simulation 注意点。当用户说\"给 Verilog 状态机写非法态断言和恢复测试\"\"检查 testbench 激励有没有接上 DUT 端口\"\"FIFO/UART 仿真 tb 怎么写\"\"帮我用 iverilog 跑 RTL 仿真\"时使用。不用于：Verilog 测试台外的嵌入式 C 代码/驱动代码生成（用 embedded-code-generator）、外部电路仿真器输出的 CSV 波形数值四级 sanity 检查（用 hw-sim-sanity）、综合布局布线与板级杜邦线接线排障（接线用 embedded-wiring-diagnosis）。"
 license: "MIT"
 compatibility: "Python 3.10+，仅标准库；仿真需本机安装 Icarus Verilog（iverilog）；不联网、不执行用户代码。"
 metadata:
   author: "fangcun"
-  version: "1.1.0"
+  version: "1.1.1"
   display_name: "FPGA 仿真工作台"
   display_name_en: "FPGA RTL Simulation Workbench"
   examples_zh: "给我的状态机写个 testbench；仿真全过，上板行为却不一样；FIFO 的 tb 怎么写才能测到满和空"
 ---
+<!-- quickstart: prompt-only -->
+
 # FPGA 仿真工作台（embedded-fpga-sim）
 
 RTL 写完**先仿真确认功能，再跑综合**——三个阶段（仿真查功能 / 综合查可综合性 / PnR 查时序）
@@ -80,9 +82,32 @@ iverilog -g2012 -o sim.vvp templates/tb_cdc.v && vvp sim.vvp   # 自带同步器
 
 综合之后的事（告警排查、时序收敛、约束审查）不在本技能范围，也不在本仓库范围。
 
+## 工具链就绪自检与风险标签（A13 / A15）
+
+- **风险标签（A15）**：模板阅读与检查为 `Read-Only / Headless`；运行 `iverilog`/`vvp` 编译仿真并生成 `.vvp`/`.vcd` 文件为 `Local-File-Write`（在独立临时目录运行）。
+- **A13 运行前预检**：跑仿真前先执行 `python -c "import shutil; d={k:bool(shutil.which(k)) for k in ('iverilog','vvp')}; print(d); assert all(d.values())"`；若任一缺失，输出未就绪项 `iverilog` 或 `vvp`、证据（PATH 未找到）与 `nextStep`（安装 Icarus Verilog 并加入 PATH），按「没跑就说没跑」声明未仿真，绝不用文字推断冒充仿真通过。
+- **A1 产物回读**：仿真结束后回读 `vvp` 的 stdout 输出（非空且含预期 `PASS` 字样）与 `.vcd` 文件大小（非 0），再对波形做 L1–L4 判读。
+## Gotchas（踩坑实录）
+
+> 以下条目来自本技能真实测试断言、报错分支与已记录踩坑（标注对应测试文件可追溯）；标「待积累」的条目为当前尚无现场失败样本记录的部分，不虚编。
+
+- **失效**：改了模板文件名却没同步改 Verilog `module` 名（或反之），导致实例化找不到 DUT（`test_module_name_matches_filename` 强制模块名等于去 `.v` 文件名）  
+  **绕法**：DUT 文件名与 `module <名>` 保持一致（`tb_` 前缀留给 testbench）；新写 DUT 同步改文件名与模块名。
+- **失效**：在模板源码目录直接跑 `vvp` 生成 `.vcd` 波形文件，遇到杀毒/索引进程占用导致偶发写文件失败（`test_tb_runs_and_reports` 注释记录了 2026-12-02 实测踩坑）  
+  **绕法**：把 `.vvp` 输出与 `vvp` 运行的工作目录都放在独立临时目录，不要污染模板目录；重跑前确认无残留 `vvp` 进程占用。
+- **失效**：只看 iverilog 编译返回码 0 就当仿真通过，不看 testbench 的 `$finish` 与 stdout 断言输出（`tb_fsm` 测试专门验证去掉非法状态恢复后能被测试台抓住）  
+  **绕法**：仿真必须同时满足编译 rc=0、`vvp` rc=0 且 stdout 输出非空并包含预期 `PASS` 标志；关键逻辑改动要做变异测试（故意注入 bug 验证 testbench 会报错）。
+
+## 能力边界
+
+- **明确不做**：只管综合之前的 RTL 功能仿真，不做综合后时序收敛、约束审查、布局布线或上板调试；不承诺 testbench 覆盖全部边界与硬件亚稳态场景。
+- **已知限制**：依赖本机安装 iverilog 与 vvp 外部工具，未安装时仿真测试自动跳过或无法实跑；当前附带 7 个 testbench 文件（另有 6 个非 tb DUT 模板文件），仅覆盖示例设计的功能行为。
+- **证据强度**：模板模块名与文件名一致性及 iverilog/vvp 编译运行结果经本地测试验证 [实测]；示例 testbench 覆盖度未经第三方审核，不宣称已审核。
+
 ## 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 1.1.1 | 2026-12-23 | 标记为纯提示词技能（无运行期脚本命令），配合包内命令检查门禁豁免脚本实跑检查；功能不变 |
 | 1.1.0 | 2026-12-02 | 新增状态机模板 `fsm.v`+`tb_fsm.v`（三段式、非法态 force 注入、回收后可重启，含变异测试）与分册《状态机与可综合性预检》（仿真过、综合后不一样的 12 条）；新增 `tb_uart_tx.v` 只验发送端（起始位 / 位序 / 位宽 9.5 bit / 停止位 / busy 分开断言，5 个变异全部被抓）；补上架平台字段与 README 五要素 |
 | 1.0.0 | 2026-11-04 | 首发：通用骨架 + 四模块模板（计数器/FIFO/CDC/串口）+ 判读要点表 + Gowin 注意事项 |

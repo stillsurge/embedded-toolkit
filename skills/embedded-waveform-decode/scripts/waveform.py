@@ -30,7 +30,7 @@ except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     import etk_evidence
 
-__version__ = "1.0.5"
+__version__ = "1.0.7"
 
 TIME_UNITS = {
     "s": 1.0, "ms": 1e-3, "us": 1e-6, "µs": 1e-6, "ns": 1e-9,

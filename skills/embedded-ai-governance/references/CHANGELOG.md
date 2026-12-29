@@ -2,6 +2,11 @@
 
 > 更新记录统一放在 references/，SKILL.md 只保留当前能力速查。
 
+## 1.0.7 · 2026-12-23 · 离线快速开始首跑修复
+
+- 新增「快速开始（离线 30 秒跑通，不动你的工程文件）」：`gen_rules.py init --root demo_project` + `check` + `check_layers.py sample` 三条单行命令均实测退出码 0，在独立演示目录内操作，不触碰用户现有工程。
+- 修复旧文档首跑只抽到 `adopt --root .` 在干净环境报 rc=2「找不到主规则 docs/ai-rules.md」的问题。
+
 ## 1.0.4 · 2026-11-30 · 穷尽式审查：一次性修 9 处问题
 
 不再挤牙膏——写穷尽探针（work/lab/scripts/probe_governance_exhaustive.py）

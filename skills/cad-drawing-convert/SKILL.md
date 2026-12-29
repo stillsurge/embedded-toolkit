@@ -2,10 +2,10 @@
 name: "cad-drawing-convert"
 description: "CAD 图纸与文档本地格式转换，全程本机执行不上传文件。核心能力 DXF/DWG(CAD) → PDF 白底黑线高清渲染（黑白单色、A0-A4 纸张、多布局导出、批量目录转换、零白边、DPI 可调、中文不乱码，DWG 自动调用 ODA 转换）；独有 SVG 矢量输出、dxfinfo 图纸体检、dxfdiff 两版图纸对比（新增红/删除蓝）；配套 PDF 合并（书签）/拆分/抽页/加密、PDF 转 Word/文本/图片/PPT/Excel 表格、Word/Excel/PPT 转 PDF、图片合并为 PDF、文本生成 PDF。Use when the user asks to convert DXF or DWG drawings to PDF/SVG, batch convert drawings, compare two drawing versions, merge or split PDFs, encrypt PDFs, convert PDF to Word/Excel/images, convert Office documents to PDF, or process drawing files locally offline. 关键词：DXF、DWG、CAD、图纸、转PDF、dxf2pdf、dxfdiff、对比、批量转换、布局、黑白打印、合并、拆分、抽页、加密、提取表格、pdf转word、pdf转excel、office转pdf、图片转pdf、SVG、离线、本地。只转一张图时直接给命令并跑通；要整套交付（批量转换+合并+书签+页脚）时按 pack 流程一次做完并核对页数。不用于：扫描件表格提取（用 AI 多模态读图）、CAD 图纸内容识别（用图纸识图类技能）。"
 license: "MIT"
-compatibility: "Requires Python 3.10+. Install dependencies as needed: pip install ezdxf matplotlib pymupdf pdf2docx python-pptx reportlab pypdf pdfplumber openpyxl Pillow. office2pdf additionally requires local MS Office or LibreOffice. (China mainland users: if PyPI is slow, append -i https://mirrors.aliyun.com/pypi/simple/)"
+compatibility: "Requires Python 3.10+. Install dependencies as needed: pip install ezdxf matplotlib pymupdf pdf2docx python-pptx reportlab pypdf pdfplumber openpyxl Pillow. office2pdf additionally requires local MS Office or LibreOffice. (all packages from official PyPI)"
 metadata:
   author: "fangcun"
-  version: "1.1.4"
+  version: "1.1.6"
   display_name: "CAD图纸转换"
   display_name_en: "CAD Drawing Convert"
   examples_zh: "把这份 DXF 图纸转成黑白 PDF，A4 横向；这两个版本的图纸改了哪里；把目录下所有 DXF 批量转 PDF 合并成交付包"
@@ -31,10 +31,31 @@ DXF 图纸转 PDF（白底黑线、可黑白、可调 DPI），外加一套 PDF/
 ## 何时不用
 
 - **DWG 但 ODA 未装**：DWG 会被直接拦截并提示先装 ODA File Converter（见上"何时使用"），此时按指引进安装或先让用户手动转 DXF
-- **PDF 后处理加水印/加解密**：`--watermark` 只在 CAD 渲染出图时叠加，给现成 PDF 加水印、加密解密不在能力范围
+- **PDF 后处理加水印**：`--watermark` 只在 CAD 渲染出图与拼版时叠加，给现成 PDF 后加文字水印不在能力范围（PDF 密码保护用 `pdfencrypt`，读取加密源用 `--password`）
 - **扫描版 PDF 提表格**：没有文字层，让 AI 多模态直接读图更准
 - **图纸内容识别**（抽位号、设备表、图例）：用图纸识图类技能，本技能只管转格式
 - **已装 wpscli 的常规办公转换**：wpscli（金山官方）排版引擎质量更好，优先它。本技能的价值在断网环境、涉密图纸不出本机、零账号零付费、以及多布局/黑白/纸张级输出控制
+
+## 快速开始
+
+首次使用先跑内置自检（纯标准库，不依赖 ezdxf/pypdf 等第三方包），确认入口与参数分发正常，并列出本机可选依赖安装情况：
+
+```bash
+python scripts/cad_convert.py --selftest
+```
+
+转换前若要确认工具链是否就绪（A13），运行只读 `doctor` 子命令：输出 JSON 分 `readyItems`（已就绪项及探测证据）与 `notReady`（未就绪项 + 可直接执行的 `nextStep` 安装/配置命令），按清单逐项核对，未就绪项补齐后再跑转换：
+
+```bash
+python scripts/cad_convert.py doctor
+```
+
+确认依赖已装（见下方「依赖安装」）后，常用命令可直接照抄（脚本路径相对技能根目录）：
+
+```bash
+python scripts/cad_convert.py dxf2pdf 图纸.dxf --monochrome
+python scripts/cad_convert.py pdfmerge 图纸目录 -o 合并.pdf
+```
 
 ## 命令索引（细节进分册）
 
@@ -45,13 +66,13 @@ DXF 图纸转 PDF（白底黑线、可黑白、可调 DPI），外加一套 PDF/
 | DXF 转 PDF（最常用） | `dxf2pdf` | `--monochrome` 黑白出图、`--dpi 600` 高清、`--paper A4` 定纸、`--layout all` 全部布局、`--batch` 整个目录 |
 | 转矢量图 / 位图 | `dxf2svg` / `dxf2png` | `--layout all`、`--dpi 300` |
 | 图纸体检（图层/字体/单位） | `dxfinfo` | `--json` 出结构化 |
-| 两版图纸对比 | `diff` | 文字变更台账 + DIMENSION 锚点 |
-| PDF 合并 / 拆分 / 抽页 / 加密 | `merge` / `split` / `extract` / `encrypt` | 加密源文件读取用 `--password` |
+| 两版图纸对比 | `dxfdiff` | 文字变更台账 + DIMENSION 锚点 |
+| PDF 合并 / 拆分 / 抽页 / 加密 | `pdfmerge` / `pdfsplit` / `pdfextract` / `pdfencrypt` | 合并目录直接 `pdfmerge 目录路径`；读加密源用 `--password`；`--owner-pw` 写权限位（非防破解） |
 | 一键图纸交付包 | `pack` | 批量 + 合并 + 书签 + 页脚一次做完 |
 | 多图拼版到 A1 打印 | `impose` | 排布多张图纸到一张大纸 |
-| PDF 转 Word / Excel / 图片 / PPT | `pdf2docx` 等 | 见分册 |
+| PDF 转 Word / Excel / 图片 / PPT | `pdf2word` / `pdf2xlsx` / `pdf2img` / `pdf2ppt` | 纯文本提取用 `pdf2txt`；见分册 |
 | Office 文件转 PDF | `office2pdf` | 见分册 |
-| DWG 文件 | 先装 ODA File Converter | 见下面「依赖安装」 |
+| 工具链就绪体检（A13） | `doctor` | 输出 `readyItems` 与带 `nextStep` 的 `notReady` |
 
 **三条使用纪律**（主文档必须记住的）：
 
@@ -72,12 +93,6 @@ pip install reportlab                 # txt2pdf
 pip install pypdf                     # pdfmerge / pdfsplit / pdfextract / pdfencrypt
 pip install pdfplumber openpyxl       # pdf2xlsx
 pip install Pillow                    # img2pdf
-```
-
-清华源缺 ezdxf 时换阿里镜像：
-
-```bash
-pip install ezdxf matplotlib -i https://mirrors.aliyun.com/pypi/simple/
 ```
 
 ### DWG 支持：安装 ODA File Converter（仅处理 DWG 时需要）
@@ -106,10 +121,41 @@ office2pdf 环境探测：脚本先试 MS Office COM（docx2pdf），失败再�
 - dxf2pdf 出现 `[WARN]` 时不视为成功，必须人工核验后再交付
 - `[SKIP]` 是增量跳过属正常；`[FAIL]` 的文件清单要如实报告，不要静默吞掉
 
+## 常见问题
+
+| 现象 | 处置 |
+|---|---|
+| 中文渲染成方块或提示字体缺失 | 脚本会按本机系统字体目录与常见中文字体自动查找；极简环境未装中文字体时，设环境变量 `CAD_CJK_FONT` 指向一个 `.ttf`/`.ttc`/`.otf` 中文字体文件后重跑；`txt2pdf` 还内置 CID 字体兜底 |
+| `pdfmerge -d 目录` 报错或行为不符预期 | `-d` 本是 `--dpi` 的短选项；按目录合并请直接写 `pdfmerge 目录路径`（或 `--directory`）。旧写法 `-d` 后接非整数目录时脚本会提示并按目录处理 |
+| 目录合并重跑一次后页数变多 | 1.1.6 起会自动排除当前输出文件及默认产物名 `合并_<目录名>.pdf`，重跑或换 `-o` 输出路径都不会把历史合并产物当源文件混入 |
+| 处理 `.dwg` 被拦截提示未装 ODA | 按「依赖安装」双击 MSI 安装免费 ODA File Converter（或设好 ezdxf 的 `odafc-addon/win_exec_path`），不要伪造改后缀 |
+
+## 写入回读与工具风险纪律（A1 / A15）
+
+- **风险标签（A15）**：`doctor` 与只读探测子命令为 `Read-Only / Headless`；带 `-o` 的转换子命令为 `Local-File-Write`（只写指定输出路径，不修改原始输入文件）。
+- **A1 写后回读步骤**：转换命令返回退出码 0 后必须独立回读产物，不能只信日志——① 确认 `-o` 目标文件存在且字节数非 0；② 按格式回读（PDF 用 pypdf 或 PyMuPDF 读取页数，DXF 用 ezdxf 打开并 audit，图片用 PIL 打开 verify）；③ 页数/实体数与源文件预期不符时标未通过，不交付。
+- **批量前置（A13）**：批量转换前先跑 `python scripts/cad_convert.py doctor` 确认 `notReady` 为空或对应外部转换器（如 LibreOffice/ODA）已就绪，缺项按 `nextStep` 处理。
+## Gotchas（踩坑实录）
+
+> 以下条目均来自本技能真实测试断言与既有规则行为，非推测；复现依据见对应测试文件。
+
+- **失效**：没装可选依赖就直接跑转换子命令，到半路报 ImportError 或找不到 LibreOffice/ODA 转换器  
+  **绕法**：先跑 `python scripts/cad_convert.py doctor`（无需输入文件），按 `readyItems` / `notReady[].nextStep` 补齐缺失依赖；未就绪项不会伪装成通过。
+- **失效**：把 `doctor` 当作文件存在性检查去附带转换文件参数，或指望 `doctor` 顺带完成格式转换  
+  **绕法**：`doctor` 是只读环境就绪自检（`Read-Only / Headless`），不接收待转换文件也不做转换；转换另跑对应子命令。
+
+## 能力边界
+
+- **明确不做**：不替代专业 CAD 软件的参数化建模能力与原图设计审核；doctor 子命令只读检查环境，不执行任何文件转换。
+- **已知限制**：部分格式转换依赖外部可选组件（ODA File Converter、LibreOffice 或第三方 Python 库），缺失时对应项不可用；复杂字体或特殊图层样式的跨格式还原可能存在差异。
+- **证据强度**：doctor 子命令输出结构经本地测试 [实测]；各转换格式的视觉还原效果未做第三方比对审核，不宣称已审核。
+
 ## 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 未发版（源码增补） | 2026-12-28 | 新增只读 `doctor` 子命令：输出 A13 `readyItems`（逐项就绪证据）与 `notReady`（每项带 `nextStep` 安装/配置动作）JSON；补 `allowed-tools`；版本号未动 |
+| 1.1.6 | 2026-12-23 | 修复 pdfmerge 帮助与示例误写 `-d 目录`（`-d` 实为 `--dpi`）：支持直接传目录位置参数与 `--directory`，旧 `-d 目录` 自动识别并提示；目录合并默认排除输出文件自身防重跑页数翻倍；修正主文档命令索引表中的无效子命令名（merge/split/diff/pdf2docx 等）；中文字体查找抽为跨平台 `_find_cjk_font`（支持 CAD_CJK_FONT 覆盖、跟随 WINDIR、Linux/macOS 候选与目录扫描，txt2pdf 加 CID 兜底），不再写死单一系统盘路径；新增无需第三方依赖的 `--selftest`；补快速开始与常见问题，扩充回归测试 |
 | 1.1.1 | 2026-12-09 | **跨平台基线校正，无功能变化**：原 1.0.1 低于线上已发版本（SkillHub 1.1.0），平台拒收倒退版本，故上调至 1.1.1；未改任何功能 |
 | 1.0.1 | 2026-12-02 | SKILL.md 15.9KB → 9.5KB，全部命令示例移入 `references/commands.md`，主文档改为「命令索引 + 三条使用纪律」；测试改为守整包并断言主文档必须指向分册 |
 | 1.0.0 | 2026-11-30 | 首发版本收口（本地 1.2.x 迭代并入） |

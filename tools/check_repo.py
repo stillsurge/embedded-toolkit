@@ -32,7 +32,7 @@ STDLIB_ALLOWED = {
     "hashlib", "json", "math", "os", "re", "sys", "tempfile", "time", "typing", "xml",
 }
 LOCAL_PACKAGES = {"etk_core"}  # 随技能分发的本地核心库，不是第三方依赖
-LOCAL_SKILL_MODULES = {"cscan", "crules", "etk_evidence"}  # 随技能分发的本地模块
+LOCAL_SKILL_MODULES = {"cscan", "crules", "etk_evidence", "main"}  # 随技能分发的本地模块；main = motor-codegen-suite 固定路径加载同级 motor-pid-tuner/main.py
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.MULTILINE)
 MIN_POSITIVE = 20

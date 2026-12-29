@@ -5,5 +5,5 @@
 
 void n28(void)
 {
-    EXTI->PR |= EXTI_PR_P0 | EXTI_PR_P1;
+    EXTI->PR = EXTI_PR_P0 | EXTI_PR_P1;
 }

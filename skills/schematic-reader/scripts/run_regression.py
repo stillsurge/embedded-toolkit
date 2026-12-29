@@ -46,12 +46,15 @@ RESULTS = []
 def run(name, cmd, expect_exit=0, must_contain=None, must_not_contain=None,
         env=None):
     """跑一条命令并断言 exit code 与输出内容。"""
-    full_env = dict(os.environ)
-    if env:
-        full_env.update(env)
+    # 2026-12-22 修（ClawHub 复审）：不再整份复制 os.environ 传子进程——
+    # 只临时写入本测试指定的少量变量，子进程默认继承，用完还原。
+    saved = {}
+    for _k, _v in (env or {}).items():
+        saved[_k] = os.environ.get(_k)
+        os.environ[_k] = str(_v)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=600, env=full_env)
+                           errors="replace", timeout=600)
         out = (r.stdout or "") + (r.stderr or "")
         ok = (r.returncode == expect_exit)
         if ok and must_contain:
@@ -69,12 +72,19 @@ def run(name, cmd, expect_exit=0, must_contain=None, must_not_contain=None,
         RESULTS.append((name, ok, out.strip()[:300]))
     except subprocess.TimeoutExpired:
         RESULTS.append((name, False, "TIMEOUT 600s"))
+    finally:
+        for _k, _v in saved.items():
+            if _v is None:
+                os.environ.pop(_k, None)
+            else:
+                os.environ[_k] = _v
     return RESULTS[-1]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="只跑免 MCP 的快测")
+    ap.add_argument("--skip-deploy-check", action="store_true", help="跳过与本机 ~/.workbuddy/skills 部署副本的同步比对（CI/未安装环境使用，记 SKIP）")
     args = ap.parse_args()
 
     nets_json = os.path.join(TESTDATA, "pca10056.netlist.json")
@@ -235,7 +245,9 @@ def main():
 
     IN_PACK = os.path.isdir(os.path.join(HERE, os.pardir, os.pardir, os.pardir,
                                          ".codebuddy-plugin"))
-    if IN_PACK or not os.path.isdir(INST):
+    if args.skip_deploy_check:
+        RESULTS.append(("J 安装目录同步自检", None, "显式 --skip-deploy-check：跳过本机部署目录比对"))
+    elif IN_PACK or not os.path.isdir(INST):
         # 专家包内的副本不是"~/.workbuddy 独立安装"的工作副本，两者天然不同，
         # 拿安装目录比包内文件只会得到恒真的红，故此处记 SKIP 不记 FAIL。
         RESULTS.append(("J 安装目录同步自检", None,

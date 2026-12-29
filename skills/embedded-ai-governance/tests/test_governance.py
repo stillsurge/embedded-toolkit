@@ -11,6 +11,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -271,6 +272,61 @@ def test_baseline_normalized(tmp):
     check("归一化基线命中，回绿", rc == 0, out)
 
 
+def test_tool_result_verification(tmp):
+    """工具结果验收纪律：参考册存在且含关键判据，主规则模板派生后仍带该节。
+
+    含变异测试：删掉主规则里的验收节 -> 必须变红，revert 后 md5 一致必须回绿。
+    """
+    print("\n[tool-result-verification] 工具结果验收纪律")
+    ref = os.path.join(ROOT, "references", "tool-result-verification.md")
+    check("参考册存在", os.path.isfile(ref))
+    body = io.open(ref, encoding="utf-8").read()
+    # 关键判据必须在册（缺一条就是纪律不完整）
+    for kw in ["写后回读", "报 success ≠ 生效", "四级验收链",
+               "求解成功", "数据有效", "物理合理", "工程达标",
+               "退出码不能替代未覆盖项", "禁止盲目重试",
+               "禁止兜底绕过", "只标疑点", "静默丢字段", "静默返回空 ID"]:
+        check("参考册含判据：%s" % kw, kw in body, "缺失")
+    # 失效形态清单必须成规模（防退化成空壳）：只数 1.1 节内的编号行
+    sec = body.split("### 1.1")[1].split("### 1.2")[0] if "### 1.1" in body else ""
+    rows = [ln for ln in sec.splitlines() if re.match(r"^\| \d+ \|", ln)]
+    check("失效形态清单不少于 15 条", len(rows) >= 15, "实际 %d" % len(rows))
+
+    # 主规则模板必须含验收节，且 init 派生后仍在
+    tpl = os.path.join(ROOT, "templates", "rules-master.md")
+    tpl_text = io.open(tpl, encoding="utf-8").read()
+    check("模板含「工具结果验收」节", "## 工具结果验收" in tpl_text)
+    for kw in ["独立于写入动作", "四级验收", "退出码不能替代未覆盖项",
+               "只标疑点不给通过/不通过", "禁止盲目重试", "禁止兜底绕过"]:
+        check("模板含硬纪律：%s" % kw, kw in tpl_text, "缺失")
+
+    proj = os.path.join(tmp, "proj_trv")
+    os.makedirs(proj)
+    rc, out = run(GEN, "init", "--root", proj)
+    check("init 返回 0", rc == 0, out)
+    master = os.path.join(proj, "docs", "ai-rules.md")
+    derived = io.open(master, encoding="utf-8").read()
+    check("派生主规则带验收节", "## 工具结果验收" in derived)
+    claude = os.path.join(proj, "CLAUDE.md")
+    check("派生到 CLAUDE.md 仍带验收节",
+          "## 工具结果验收" in io.open(claude, encoding="utf-8").read())
+
+    # 变异：删掉派生主规则里的验收节 -> 派生文件必须漂移（red）
+    before = md5(master)
+    cut = derived.split("## 工具结果验收")[0]
+    write(master, cut)
+    rc, out = run(GEN, "check", "--root", proj)
+    check("删验收节后 check 返回 1（能抓漂移）", rc == 1, out)
+    # revert：把主规则写回原文（sync 只重派生下游，不还原主规则本身）
+    write(master, derived)
+    check("revert 后主规则 md5 一致", md5(master) == before,
+          "%s != %s" % (md5(master), before))
+    rc, out = run(GEN, "sync", "--root", proj)
+    check("sync 返回 0", rc == 0, out)
+    rc, out = run(GEN, "check", "--root", proj)
+    check("revert 后 check 回绿", rc == 0, out)
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="eag_test_")
     try:
@@ -281,6 +337,7 @@ def main():
         test_conditional_and_relative(tmp)
         test_config_validation(tmp)
         test_baseline_normalized(tmp)
+        test_tool_result_verification(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("\n%s" % "=" * 50)

@@ -1,11 +1,11 @@
 ---
 name: "embedded-timing-calc"
-description: "嵌入式时序计算器：凡问\"该填多少/是多少/选多大/误差多少/几位分辨率/多久\"的具体数字，先跑本工具算，不要心算——UART 波特率与 BRR、定时器 PWM 分频（PSC/ARR 互算）、I2C 上拉电阻、CAN 位时序与采样点、ADC 源阻抗、RC 滤波、SPI 分频、采样定理、I2C 总线耗时、死区占比，以及 USB 48M 时钟链、传感器 LSB、RTC 走时、电池续航、Modbus 帧间隔、Flash 擦写寿命、WS2812/舵机/步进、看门狗、PLL/分压/NTC，外加 FPGA 专属（UART 分频误差、时序 slack 与 Fmax、PWM 位深），以及**时钟树整链**（晶振+目标主频 → PLL/总线分频/Flash 等待周期，支持 STM32F103/F407/G431/G474/L431/F072、H5/H7/U5/U0 反推与 RCC 代码生成，以及 F429/F427/F437/F439 独立 180 MHz 时钟表（VDD 默认 2.7–3.6V，出处见芯片表 sources）。一次算出并回显公式、判定合法性与依据，全离线。Use when any concrete number is asked - UART BRR, timer prescaler, I2C pull-up resistor, CAN bit timing, ADC source impedance, RC filter cutoff, SPI divider, USB 48MHz clock chain, sensor LSB, RTC drift, battery life, flash wear, Modbus frame gap, WS2812/servo/stepper, FPGA clock divider or timing slack, or a full MCU clock tree (PLL, AHB/APB limits, flash wait states). 关键词：波特率计算、该填多少、分频、上拉电阻选多大、采样点、位时序、源阻抗、截止频率、slack、USB 48M、传感器 LSB、RTC 走时、电池续航、Modbus、Flash 寿命、WS2812、舵机、步进、timing calc、时钟树、主频、PLL 配置、APB 超频、Flash 等待周期。…"
+description: "嵌入式时序计算器：凡问\"该填多少/是多少/选多大/误差多少/几位分辨率/多久\"的具体数字，先跑本工具算，不要心算。覆盖 UART 波特率与 BRR、定时器 PWM 分频（PSC/ARR 互算）、I2C 上拉电阻、CAN 位时序与采样点、ADC 源阻抗、RC 滤波、SPI 分频、采样定理、I2C 总线耗时、死区占比、USB 48M 时钟链、传感器 LSB、RTC 走时、电池续航、Modbus 帧间隔、Flash 擦写寿命、LDO 功耗发热与结温（ldo-thermal）、WS2812/舵机/步进、看门狗、PLL/分压/NTC，以及 FPGA 专属（UART 分频误差、时序 slack 与 Fmax、PWM 位深）和时钟树整链（晶振+目标主频 → PLL/总线分频/Flash 等待周期，支持 STM32F103/F407/G431/G474/L431/F072、H5/H7/U5/U0 反推与 RCC 代码生成）。一次算出并回显公式、判定合法性与依据，全离线。Use when a concrete embedded timing, frequency divider, or resistor value is asked. 关键词：波特率计算、该填多少、分频、上拉电阻选多大、采样点、源阻抗、slack、USB 48M、传感器 LSB、LDO 发热/功耗、Flash 寿命、WS2812、timing calc、时钟树、PLL 配置、APB 超频、Flash 等待周期。只算一个数时直接给结果与单位；要整板时序预算时逐项列全并指出最紧的一项与余量。不用于：排障决策（用 embedded-debug-trees）、配置坑查询（用 embedded-peripheral-pitfalls）、寄存器事实（用 embedded-register-lookup）；只算数值，不生成初始化代码；不用于 STM32 死区寄存器编码值 BDTR/DTG 该写多少（归 motor-codegen-suite，本工具只算死区时间占比）、Buck 开关电源电感感值计算。"
 license: "MIT"
 compatibility: "Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。"
 metadata:
   author: "fangcun"
-  version: "1.1.4"
+  version: "1.1.5"
   display_name: "嵌入式时序计算器"
   display_name_en: "Embedded Timing Calculator"
   examples_zh: "72MHz 下 115200 波特率 BRR 填多少；I2C 400k 用多大上拉电阻；3.7V 2000mAh 电池能撑多久"
@@ -128,6 +128,14 @@ python scripts/timing.py demo                                     # 自检：已
 
 **加粗的是 2026-12-02 新增**，补的都是"板子上天天要算但原来没处算"的：晶振电容、LDO 热、采样建立、485 偏置、运放带宽、OTA 耗时。
 
+## A7 输入来源契约（`--input-spec` / `--strict-input`，可选开启）
+
+默认裸数字命令保持不变；涉及正式设计交付时开启严格来源模式：每个数值参数以 `{"value": 数, "unit": "单位", "source": "出处（手册页/规格/实测）"}` 写进 JSON 文件，用 `--input-spec` 传入（flag 放子命令前）。`--strict-input` 下命令行上的任何裸数字 flag 一律拒绝（退出码 2），JSON 输出回显 `inputsWithSource`。另支持可选 `--risk-label` 开关：开启时在 JSON 输出附加 `riskLabel`（`Read-Only / Headless`），不带时输出 schema 完全不变。
+
+```bash
+python scripts/timing.py --format json --strict-input --input-spec examples/timing_inputs_uart.json uart
+```
+
 ## 三条使用纪律
 
 1. **参数单位写死**：`--pclk` 是 Hz 不是 MHz，`--iout` 是 A 不是 mA。传错单位工具会拒绝而不是算个错数（`E_UNIT`）。
@@ -162,6 +170,23 @@ python scripts/timing.py ntc --r25 10000 --beta 3950 --temp 50
 
 真实 CubeMX 的形态：`PLLM=RCC_PLLM_DIV3`、默认走 HSI、常省略 PLLP/PLLQ/HSE_VALUE；H7 只有 `VCOInput1/VCO1Output`；U5 的 SYSCLK 走 PLL1R 而不是 PLL1P；LL 例程可能用 HSI/CSI 直接做 SYSCLK（PLL 配了但没用）。工具已按这些形态处理。
 
+## Gotchas（踩坑实录）
+
+> 以下条目均来自本技能真实测试断言与既有规则行为，非推测；复现依据见对应测试文件。
+
+- **失效**：把 `--input-spec` 或 `--strict-input` 写在子命令（如 `uart`）后面，argparse 报无法识别的参数  
+  **绕法**：这两个是顶层 flag，必须放在子命令名之前：`timing.py --input-spec 来源文件.json --strict-input uart`。
+- **失效**：以为 `--input-spec` 里已提供 `--baud` 来源后，命令行再写一次裸 `--baud 9600` 也会被放过  
+  **绕法**：严格模式（`--strict-input`）只要命令行出现裸数值 flag 一律报 `E_INPUT_SOURCE` 退出码 2，即使同名键也在 spec 里（tests/test_input_source.py）。
+- **失效**：规格文件里给 `{"value": 72}` 只写 value 不带 unit 或 source，以为和默认模式一样能算  
+  **绕法**：严格档逐项校验三元组完整性，缺 `unit` 或 `source` 一律拒绝；不需要来源追溯时不要加 `--strict-input`，默认裸数字行为完全不变。
+
+## 能力边界
+
+- **明确不做**：不替代芯片勘误核查与外设配置避坑判断；严格来源模式不兼容未补齐 unit/source 的残缺三元组输入。
+- **已知限制**：计算结果基于理想公式与给定参数，器件温漂、负载效应与实际 PCB 寄生参数未建模；仅 --strict-input 开启时拒绝裸数字，默认模式仍允许无来源裸数值。
+- **证据强度**：各计算器与 --input-spec/--strict-input 经本地测试及代码变异测试 [实测]；未经第三方审核，不宣称已审核。
+
 ## 版本记录
 
 > **版本号按发布批次编号**（2026-12-09 归一）。一个待发布批次 = 一个版本号，档次取批次内最高语义级别：
@@ -170,6 +195,7 @@ python scripts/timing.py ntc --r25 10000 --beta 3950 --temp 50
 
 | 版本 | 日期 | 档次 | 本批次摘要 |
 |---|---|---|---|
+| 未发版（源码增补） | 2026-12-28 | 未发版（源码增补） | 新增可选 `--input-spec` / `--strict-input`：A7 `{value, unit, source}` 三元组输入契约与来源回显，默认裸数字用法零变化；补 `allowed-tools`。版本号未动 |
 | 1.1.4 | 2026-12-09 | PATCH | **跨平台基线校正，无功能变化**：原 1.1.0 低于线上已发版本（SkillHub 1.1.3 / ClawHub 1.1.2），平台拒收倒退版本，故上调至 1.1.4；未改任何功能 |
 | 1.1.0 | 2026-12-02 ~ 12-09 | MINOR | 新增 `clock` 子命令（晶振+目标主频 → PLL 整链/总线/Flash 等待）与 RCC 代码生成；芯片表扩到 18 族；`.ioc` 校验补 VCO 窗与 Flash 等待档；H5/H7/U5/U0 打开反推求解；计算器 37→43；F429 180MHz 过驱与 H7 480/550 打开 |
 | 1.0.0 | 2026-11-13 | — | 首发基线（线上实际：SkillHub 1.1.3 / ClawHub 1.1.2） |

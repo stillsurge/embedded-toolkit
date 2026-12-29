@@ -1,11 +1,11 @@
 ---
 name: "schematic-reader"
-description: "把原理图工程文件解析成引脚级网表，只出事实不下结论：支持 Altium .SchDoc/.PrjPcb 三件套、Cadence .DSN/.dat、KiCad、立创EDA eprj3、OrCAD、EAGLE XML 与 .netlist.json；可查器件、网络、连通性、未贴装（DNS/DNI）、BOM 与位号一致性，并枚举 ERC 三类（unconnected/模块对侧/需人工）。当用户给原理图文件问「这个网络连到哪」「哪些器件没贴」「有没有悬空脚」「BOM 和图纸对不对得上」「两个版本图纸差了什么」时使用。只问某个网络连了谁时直接给结果；要审整版图纸时按档位走完，报器件数与网络数并说明数据来源。不用于：需目视判断的扫描件与照片（扫描版不可靠，明说降级）、PCB 布局与走线审查（用 hw-pcb-review）、器件选型与真假料（用 component-pitfalls）。"
+description: "把原理图工程文件解析成引脚级网表，并核对符号引脚号、封装焊盘号与数据手册三方引脚映射（pin_threeway_check）。支持 Altium .SchDoc/.PrjPcb 三件套、Cadence .DSN/.dat、KiCad、立创EDA eprj3、OrCAD、EAGLE XML 与 .netlist.json；可查器件、网络、连通性、未贴装（DNS/DNI）、BOM 与位号一致性，并枚举 ERC 三类（unconnected/模块对侧/需人工）。当用户给原理图文件问「这个网络连到哪」「哪些器件没贴」「有没有悬空脚」「BOM 和图纸对不对得上」「两个版本图纸差了什么」「帮我核对三极管符号引脚号、封装焊盘号和手册三方引脚映射/脚序对不对得上」时使用。只问某个网络连了谁时直接给结果；要审整版图纸时按档位走完，报器件数与网络数并说明数据来源。不用于：需目视判断的扫描件与照片（扫描版不可靠，明说降级）、PCB 布局与走线审查（用 hw-pcb-review）、两颗替代料之间的选型替代核对（用 hw-part-selection）、器件真假料识别（用 component-pitfalls）。"
 license: "MIT"
-compatibility: "Python 3.10+。原理图解析用技能自带纯 Python 解析器，覆盖 .dat 三件套 / EAGLE XML / .netlist.json / 立创 eprj3 系列，零第三方依赖。PDF 文本层需 pymupdf：默认只提示安装命令，加 --install-pymupdf 才会安装。扫描版/图片不支持。不联网（用户显式加 --install-pymupdf 时除外）。"
+compatibility: "Python 3.10+。原理图解析用技能自带纯 Python 解析器，覆盖 .dat 三件套 / EAGLE XML / .netlist.json / 立创 eprj3 系列，零第三方依赖。PDF 文本层需 pymupdf：本技能不自动安装依赖，只提示 `python -m pip install pymupdf==1.24.14`。扫描版/图片不支持。不联网。"
 metadata:
   author: "fangcun"
-  version: "1.1.0"
+  version: "1.1.7"
   display_name: "原理图网表解析"
   display_name_en: "Schematic Netlist Reader"
   examples_zh: "这个网络都连到哪几个脚；图纸上哪些器件没贴；BOM 和原理图的位号对得上吗"
@@ -61,7 +61,7 @@ python scripts/pdf_probe.py board.pdf            # 探测：文本层有无、re
 python scripts/pdf_probe.py board.pdf --dump out.md   # 导出逐页文本摘要（按 refdes 聚合）
 ```
 
-输出规范：必须带这句 → "**PDF 提取仅含文本标签，不包含连通性；引脚级连接请提供原格式工程**"。逐页 refdes 统计用来回答"这板子大概什么结构、第几页是电源"，为后续深查定位页码。
+输出规范：结论中要明确声明 PDF 结果仅含文本标签、不含连通性，需引脚级连接请提供原格式工程（中文环境用上述中文提示，其他语言用等价表述）。逐页 refdes 统计用来回答"这板子大概什么结构、第几页是电源"，为后续深查定位页码。
 
 ## 定位：大模型的手和眼
 
@@ -147,6 +147,23 @@ ERC 原始 finding 的直译（事实对照，供大模型解读时用）：
 | 矢量 PDF 文本层预读（L2） | EMC/SI/热分析（用 pcb-emc-guard 知识类技能） |
 | ERC 电气规则检查 | BOM 成本/供货分析 |
 
+## 补充核查：三方引脚核对 / 物理属性 / 网络标签（只读脚本）
+
+详细 schema、判定代码与样例见 `references/pin-threeway-and-labels.md`，脚本 `scripts/pin_threeway_check.py`（纯标准库，`Read-Only / Headless`）：
+
+```bash
+python scripts/pin_threeway_check.py --selftest
+python scripts/pin_threeway_check.py audit --spec examples/pin_threeway_spec_clean.json --refdes Q1
+python scripts/pin_threeway_check.py physical --netlist examples/physical_labels_sample.netlist.json --format json
+python scripts/pin_threeway_check.py labels --netlist examples/physical_labels_sample.netlist.json --format json
+```
+
+三条纪律：
+1. **三方核对（符号引脚号 ↔ 封装焊盘号 ↔ 手册脚位）**：SOT-23 C/B/E 类脚序差异必须按**字母功能名映射**（B→B、C→C、E→E 或 G/D/S），不按数字 1→1 默认对应；**A6 强制显式目标**，必须传 `--refdes` 或显式 `--all`，否则退出码 2；未给 `datasheetPins` 一律记 `UNVERIFIED`，不判通过。
+   - **退出码纪律（P0-1）**：`audit` 默认 `0` 仅表示 `errorCount=0`；只要 `unverified` 非空状态即为 `CONDITIONAL_UNVERIFIED`，有 WARN 时默认退出码也可能是 0，**禁止只凭 rc=0 宣称三方核对通过**。CI/放行门禁加 `--strict`，此时出现 ERROR、WARN 或任一 `unverified` 项即返回 `1`。
+2. **物理属性检查 ≠ ERC**：封装字段为空（`PHY-FOOTPRINT-EMPTY`）、重复 JSON 键等放在独立 `physicalPropertyCheck` 区块输出，不混入 ERC 结果。
+3. **网络标签是看不见的导线**：同名网络标签电气上相连，图面无可见导线不代表未连接；连通性核对必须按网络名展开成员引脚，不能只看走线。
+
 ## 已知边界（诚实清单）
 
 - **KiCad 已实测**（cm5-minima 载卡）：有工程旁导出的 .net 时直接解析成功（本机无 kicad-cli 也能跑）；U1=LIS3DH 引脚级正确；ERC 126 个 single_pin 经三分法全部归位（63 个 unconnected NC + 63 个 CM5 模块对侧单脚，0 个需人工确认）
@@ -171,8 +188,8 @@ ERC 原始 finding 的直译（事实对照，供大模型解读时用）：
 | 查网名报 "Net 'X' not found" | 查询 miss：用 `nets` 列全部或 `search --nets --pattern <关键词>`；KiCad 网名带页路径前缀要带全 |
 | 查器件报 "Component 'X' not found" | 查询 miss：`components` 列全部或 `search --by refdes --pattern <前缀>` |
 | 给 .net 报预检失败 | 正确行为：.net 不能单独喂，改给同目录 .kicad_pro（实测纠偏，上游只认工程入口） |
-| MCP 工具不可用 | 脚本三通道自动选（native/npx）；或走 L1-J：`scripts/un_mcp.py export` 导出后 `scripts/netlist_json.py` 本地查；或 CLI 降级 `npx -y @intelligentelectron/universal-netlist export-json ...` |
-| 启动报"找不到 universal-netlist 启动方式" | 三通道全失败：装 native 二进制（install.ps1，无 Node 依赖）或装 Node 20+ 让 npx 进 PATH |
+| MCP 工具不可用 | 脚本三通道自动选（native/npx）；或走 L1-J：`scripts/un_mcp.py export` 导出后 `scripts/netlist_json.py` 本地查；或 CLI 降级 `npx -y @intelligentelectron/universal-netlist@2.0.2 export-json ...` |
+| 启动报"找不到 universal-netlist 启动方式" | 三通道全失败：装 native 二进制（release 下载并核 sha256，无 Node 依赖）或装 Node 20+ 让 npx 进 PATH |
 | design 预检失败（不存在/单独 .SchDoc/乱扩展名） | 脚本已给精确指引：补 .PrjPcb（会同目录线索）、`designs` 发现工程、或对照支持格式清单 |
 | list_components 报 "No components with prefix '*'" | 这是**前缀自发现的探测手段**，正常；真要列器件用 `components` 子命令（省略 --type 自动全量） |
 | list_components 报 "Missing required parameter: type" | type 必填且无通配——别直接 call list_components，用 components/search 子命令 |
@@ -191,12 +208,42 @@ ERC 原始 finding 的直译（事实对照，供大模型解读时用）：
 | 大模型要审查结论 | 本 skill 只给数据不给判断——审查逻辑是大模型自己的职责 |
 | KiCad 报找不到 kicad-cli | 设 KICAD_CLI_PATH 环境变量；或工程旁有导出的 .net 时可自动识别（实测 cm5-minima 无需 kicad-cli） |
 | PDF 探测显示 0 命中 | 大概率扫描版 → 走 L3 话术 |
-| npx 首次跑卡住 | 在拉包，等；或先 `npm install -g` 亦可 |
+| npx 首次跑卡住 | 在拉固定版本包（@2.0.2），等；或先 `npm install -g @intelligentelectron/universal-netlist@2.0.2` |
 | 命令行传 JSON 参数报解析失败 | Windows 下 JSON 参数**不能以 `^` 开头**（被 cmd 当转义符吃掉，如 `{"pattern":"^SWD"}`）；改用不含 `^` 的 pattern 或改用文件传参 |
 | Python subprocess 调脚本找不到文件 | 传 **Windows 风格路径**（`盘符:\project\...`）；Git Bash 的 `/路径/...` 形式会被 Windows Python 解析成错误盘符路径而失败 |
+
+## 写入回读与工具风险纪律（A1 / A13 / A15）
+
+- **风险标签（A15）**：`pin_threeway_check.py` 为 `Read-Only / Headless`（只读 spec/网表并输出报告）；带 `--out` 的解析导出命令为 `Local-File-Write`；调用 `node`/`npx` 的外部接口脚本属 `Open-World`（依赖外部运行时与包下载）。
+- **A1 写后回读步骤**：解析脚本带 `--out` 写出网表/报告 JSON 后，必须重新打开该 JSON 文件确认可解析且顶层对象非空（可用 `python -c "import json,sys;d=json.load(open(sys.argv[1],encoding='utf-8'));assert d" <输出文件>` 校验），再作为下游 `pin_threeway_check.py` 的输入。
+- **A13 外部运行时预检**：调用依赖 `node`/`npx` 的通道前先跑 `python -c "import shutil; d={k:bool(shutil.which(k)) for k in ('node','npx')}; print(d); assert all(d.values())"`；若返回 False，列出缺失运行时项与 `nextStep`（安装 Node.js LTS 并确认 PATH），不得在未就绪时宣称通道可用。
+## Gotchas（踩坑实录）
+
+> 以下条目均来自本技能真实测试断言与既有规则行为，非推测；复现依据见对应测试文件。
+
+- **失效**：跑 `pin_threeway_check.py audit` 不带 `--refdes` 也不带 `--all`，以为默认扫整板  
+  **绕法**：A6 纪律强制显式目标，未指定目标会直接报参数错误退出码 2；批量全板核对须显式加 `--all`。
+- **失效**：看到物理属性/封装检查 `PASS_CHECKED_ITEMS` 就当 ERC 通过，或 datasheet 引脚缺失也判全过  
+  **绕法**：物理属性与 ERC 分离输出（`ercResult` 固定为 null，绝不代表 ERC 结果）；缺 `datasheetPins` 时状态为 `CONDITIONAL_UNVERIFIED` 并列入 `unverified`。
+- **失效**：看到两个同封装位号报 `PT-SAME-PKG-PINOUT-DIFF` 就直接判设计错误  
+  **绕法**：同封装不同引脚映射（如 SOT-23 三极管不同厂家脚序）先列为 WARN 差异提示，须结合数据手册与脚序表确认，只有字母键控/功能冲突才判 FAIL（`PT-LETTER-MAP-CONFLICT`）。
+
+- **失效**：上游 `universal-netlist@2.0.2` 改了工具 schema（`design`→`schematic`、`type`→`prefix`，改名 `list_schematics`/`query_xnet_by_*`，且默认分页 50 条），调用方仍发 v1 参数时在 `path-npx` 通道报 `MCP error -32602: Missing argument "schematic"`，连缺 `.net` 根因也被掩盖成参数错（B1–B4/F1 实测）；改完源码未同步本机安装目录时 J 组同步检查全红。  
+  **绕法**：按 `tools/list` 实读工具名判定 API 代际并映射参数/分页自动拉全（`test_un_mcp_v2_adapter.py`）；`.kicad_pro` 同目录无 `.net` 在预检阶段直接 exit 2 报 `No netlist`；改完先备份安装目录再同步文件并跑完整 `run_regression.py`（非只跑 `--quick`）。
+## 能力边界
+
+- **明确不做**：三方引脚核对与物理属性检查不等于 ERC 通过（物理属性区块 ercIncluded 固定为 false）；不自动替代原理图设计签字或保证网络标签隐含连接语义无误。
+- **已知限制**：缺少 datasheetPins 或封装映射输入时只能给出 CONDITIONAL_UNVERIFIED；同封装不同脚序差异仅作 WARN 提示，最终须对照原厂数据手册确认。
+- **证据强度**：新增只读核对脚本经 6 项本地测试与变异测试 [实测]；上游 vendor 组件许可见 THIRD_PARTY_NOTICES.md，本技能未经第三方审核，不宣称已审核。
 
 ## 版本记录
 
 | 版本 | 日期 | 变更 |
 |---|---|---|
+| 未发版（源码增补） | 2026-12-28 | 新增 `scripts/pin_threeway_check.py`（三方引脚核对 + 字母映射 + A6 显式目标 / 物理属性单列不等于 ERC / 网络标签连线告警）及分册 `references/pin-threeway-and-labels.md`、测试与样例；原解析器与 ERC 逻辑零改动。版本号未动 |
+| 1.1.6 | 2026-12-22 | npx/native 子进程改在系统临时目录（中性 cwd）运行并把 design/out 绝对化——防在不可信项目目录下运行时解析到项目内同名包 |
+| 1.1.5 | 2026-12-22 | 去掉 pdf_probe 自动 pip 安装（只提示用户自行安装固定版本，不向用户环境装包、不再有子进程）；npx 通道固定 npm 官方 registry（env 覆盖项目 .npmrc）、且不传 OrCAD 密码环境变量（密码只给 native 通道） |
+| 1.1.4 | 2026-12-22 | 后端发现收紧：去掉 UNIVERSAL_NETLIST_EXE 环境变量与 PATH 里的 universal-netlist 探测（只认 %LOCALAPPDATA% 固定安装位 + 固定版本 npx）；un_mcp/pdf_probe 子进程改传最小环境白名单（不继承整份环境） |
+| 1.1.3 | 2026-12-22 | 二轮复审修复：移除 `SCHEMATIC_PDF_PYTHON` 环境变量选解释器（不再执行环境指定的任意 python 路径，只用当前 sys.executable）；清理重复版本记录 |
+| 1.1.2 | 2026-12-22 | ClawHub 复审修复：pip 安装器加 `--isolated --index-url https://pypi.org/simple` 强制官方源并固定 pymupdf==1.24.14（requirements 同步固定）；npx 导出命令统一固定 `@2.0.2`；`SCHEMATIC_PDF_PYTHON` 仅接受绝对路径 python* 解释器；`.eprj3` 索引里的名字做目录内安全拼接（防 ../ 读目录外文件）；测试回归脚本不再整份复制环境变量；补 allowed-tools；PDF 输出声明改为按语言等价表述 |
 | 1.1.0 | 2026-12-02 | 拆册：SKILL.md 29.5KB → 20.6KB，17 条 netlist 命令与三通道规则移入 `references/netlist-commands.md`；主源补齐 17 个缺失文件（含 eprj3-format 的 MIT 许可全文与 examples/13 个）；新增 `.releaseignore` 声明 testdata/vendor 不进上架包（27.96MB → 0.17MB）；README 统一命名并补上架平台字段 |

@@ -1,11 +1,11 @@
 ---
 name: "embedded-code-reviewer"
-description: "一段嵌入式C/C++代码喂进来，30秒揪出会让板子死机的雷：ISR里调延时函数、共享变量缺volatile、数组越界、除零、memcpy超限等27条规则，逐条附MISRA C:2012/C++:2008映射与修复建议，一键生成中文HTML审查报告，支持CI门禁。另有项目级检查：`--nvic` 看优先级分组/FreeRTOS 约束/未实现 handler，`--dma` 看流通道冲突/数据宽度/循环回调/Cache，以及可复现的 NDTR/ERR/MUX/REQ（无映射表时 MUX 不猜请求号）；可输出统一证据报告与 SARIF。只问某条规则怎么改时直接给改法与判据；要审整个工程时逐文件过，按必改/待确认/可忽略三档给结论。不用于：硬件原理图/PCB 审查（用 hw-pcb-review）、交付前逐项清单核对（用 hw-review-checklist）、电机症状定位（用 embedded-foc-diagnose）、寄存器位名与地址事实（用 embedded-register-verify）。；ISR 里调 HAL_Delay、共享变量缺 volatile、数组越界等静态审查。"
+description: "一段嵌入式C/C++代码喂进来，30秒揪出会让板子死机的雷：ISR里调延时函数、共享变量缺volatile、数组越界、除零、memcpy超限等27条规则（另加 --ai-driver AI生成驱动八维专项 R101–R108，含注释与代码不符专项：注释写使能 GPIOB 时钟代码却开 AFIO 这类注释不符能查），逐条附MISRA映射与修复建议，一键生成中文HTML审查报告，支持CI门禁。另有项目级检查：`--nvic` 看优先级分组/FreeRTOS 约束/未实现 handler，`--dma` 看流通道冲突/数据宽度/循环回调/Cache，以及可复现的 NDTR/ERR/MUX/REQ（无映射表时 MUX 不猜请求号）；可输出统一证据报告与 SARIF。只问某条规则怎么改时直接给改法与判据；要审整个工程时逐文件过，按必改/待确认/可忽略三档给结论。不用于：硬件原理图/PCB 审查（用 hw-pcb-review）、交付前逐项清单核对（用 hw-review-checklist）、电机症状定位（用 embedded-foc-diagnose）、寄存器位名与地址事实（用 embedded-register-verify）。"
 license: "MIT"
 compatibility: "Python 3.10+，仅标准库，离线运行；不联网、不执行用户代码。"
 metadata:
   author: "fangcun"
-  version: "1.2.0"
+  version: "1.2.7"
   display_name: "嵌入式代码审查"
   display_name_en: "Embedded C/C++ Code Reviewer"
   examples_zh: "帮我审一下这个中断服务函数；这段代码能过 MISRA 吗；固件偶尔跑飞，先审一遍代码"
@@ -58,14 +58,28 @@ void TIM1_IRQHandler(void) {
 **命令行**：
 
 ```bash
-python reviewer.py main.c                    # 单文件全规则
+python reviewer.py examples/sample_clean.c     # 随包干净示例首跑：0 问题退出码 0，验证环境正常
+python reviewer.py main.c                    # 审用户自己的单文件（全规则）
 python reviewer.py main.cpp                  # C++ 文件（轻量支持，含裸 new 检测）
 python reviewer.py main.c high               # 只看高危
 python reviewer.py --dir ./src               # 整个目录（.c/.h/.cpp/.hpp 全识别）
 python reviewer.py --dir ./src all --html report.html   # 目录 + HTML 报告
 ```
 
-exit code：0=无问题、1=发现问题、2=用法/内部错误（CI 集成友好）。
+exit code：0=无问题；1=发现问题；2=用法/内部错误；3=有文件被跳过或项目级扫描失败（分析不完整，不得当通过）。
+
+想看问题检出效果可跑随包问题样例：`python reviewer.py examples/sample_issues.c`（**故意含越界 `strcpy` 与忙等代码，退出码 1 属预期**，代表成功检出风险而非脚本崩溃）。`examples/` 目录随包分发，无需自备 C 文件即可完成首次验证。
+
+### AI 生成驱动专项审查（`--ai-driver`，opt-in）
+
+审 AI 写的 MCU 外设驱动、初始化代码时加 `--ai-driver`（或 Python API `review_code(..., ai_driver=True)`）：
+
+```bash
+python reviewer.py examples/sample_clean.c --ai-driver     # 干净基准样例在该档下仍返回 0
+```
+
+追加 R101–R108 八维专项（不改变默认 27 条规则）：① 系列混淆与注释/代码不符（注释写 GPIOB 代码开 AFIO、CRL/CRH 跨系列混写）② BRR 普通除法 ③ 状态寄存器 `|=`（W1C 风险）④ 无超时 `while` 轮询 ⑤ I2C/SPI HAL 返回值丢弃与恒 `return 0` ⑥ `__disable_irq` 段内调延时/打印 ⑦ 低功耗前后 de-init/重初始化配对线索 ⑧ `assert` 内含函数调用副作用（NDEBUG 抹掉执行）与 `printf` 未确认重定向。
+每条带 `dimension` 与 `evidence_level`（证据强度分级），完整判据与误报豁免口径见 `references/ai-driver-review-checklist.md`。该模式仍属静态线索，精确位域/W1C/别名语义须再用 SVD 对拍确认。
 
 ## 项目级检查（NVIC / DMA）
 
@@ -75,6 +89,13 @@ exit code：0=无问题、1=发现问题、2=用法/内部错误（CI 集成友�
 python reviewer.py --dir ./Core --nvic --freertos      # 中断优先级表 + FreeRTOS 约束
 python reviewer.py --dir ./Core --dma --chip STM32F407 # DMA 流/通道冲突、宽度、循环回调、Cache
 python reviewer.py --dir ./Core --nvic --dma --report-json report.json --sarif report.sarif
+```
+
+不自带 `./Core` 工程也能立刻复跑（用包内自带示例目录 `examples/`，在技能根目录直接执行）：
+
+```bash
+python reviewer.py examples/sample_clean.c          # 干净样例：退出码 0
+python reviewer.py --dir examples --nvic --dma     # 包内示例目录：检出示例 medium 问题，退出码 1（属预期检出非报错）
 ```
 
 | 规则 | 级别 | 判据 |
@@ -186,14 +207,53 @@ JSON：`summary{high,medium,low,total}` + `issues[]{rule_id,severity,line,title,
 - 已知残留（有意取舍，非缺陷）：规则 3 全小写枚举常量下标仍报；规则 21 不扫 #define 续行、CMSIS 无前缀寄存器宏残留个位数命中；规则 20 按缩量口径 stdint 位域不报
 - 不替代编译器警告与专业静态分析工具（PC-lint/Coverity）；MISRA 映射供合规参考，正式合规请用正式工具复核
 
+## 报告与基线回读纪律（A1 / A15）
+
+- **风险标签（A15）**：源码审查本身对 `.c`/`.h` 源文件为 `Read-Only`（绝不改用户源码）；`--json-out`/`--md-out` 写报告与 `--update-baseline` 写基线文件属 `Local-File-Write`（会覆盖同名旧文件，覆盖前先确认路径）。
+- **A1 报告回读**：带 `--json-out`/`--md-out` 导出报告后，重新读取确认 JSON 可解析且 `issues` 列表完整、Markdown 非空，不能只看终端 stdout。
+- **A1 基线回读闭环**：执行 `--update-baseline` 写入基线文件后，必须**不带** `--update-baseline` 立即重跑一次 `--baseline <路径>` 校验，确认返回退出码 0 且输出「新增 0」，证明基线文件可读、可匹配且未把刚写的新问题再次漏报/误报。
+## Gotchas（踩坑实录）
+
+> 以下条目来自本技能真实测试断言、报错分支与已记录踩坑（标注对应测试文件可追溯）；标「待积累」的条目为当前尚无现场失败样本记录的部分，不虚编。
+
+- **失效**：以为默认运行 `reviewer.py` 就会做 AI 驱动八维审查，漏掉 R101–R108 结果（测试锁定未加 `--ai-driver` 时 `rule_id>=100` 的规则不出现）  
+  **绕法**：AI 驱动专项审查默认关闭，必须显式加 `--ai-driver`；干净样例在开启该 flag 后仍返回退出码 0（`tests/test_ai_driver_review.py`）。
+- **失效**：CI 门禁指定了不存在的 `--baseline` 文件，以为会按「全部视为新增问题」正常跑完，结果退出码 2 报「基线文件不存在」  
+  **绕法**：基线不存在属用法错误（rc=2，非发现问题 rc=1）；首次建基线用 `--baseline <路径> --update-baseline` 生成并纳入版本管理（`tests/test_ci_scan.py`）。
+- **失效**：基线按行号匹配时，只在源文件前面插入几行注释/空行就导致存量问题被误判为新增问题  
+  **绕法**：需要抗行号位移时用 `--match file`（按文件+规则匹配，忽略行号变化，`test_ci_match_file_ignores_line_shift` 已验证）；同时核对 `--strict-root` 防止基线根路径串工程。
+- **失效**：看到 DMA/中断静态告警（如 `DMA-NDTR-001`、`NVIC` 优先级）就直接改代码，没注意测试已排除合法模式（如 `NDTR=0` 不命中、HAL 回调闭环不报循环）  
+  **绕法**：先读告警触发的具体模式与例外条件，确认不是合法配置再改；对 `--fail-on medium` 触发的 rc=1 与用法错误 rc=2 分开处理（`tests/test_project_scan.py`）。
+
+## 能力边界
+
+- **明确不做**：不替代编译器静态分析/形式化验证与真机运行调试，不保证零漏报零误报；未加 --ai-driver 时不执行 AI 驱动八维专项审查。
+- **已知限制**：AI 驱动审查规则默认关闭，需显式开启；部分跨文件数据流与宏拼接上下文静态分析存在漏报或误报；CI 基线只屏蔽已录入的存量告警，基线缺失文件或路径根不一致时报用法错误 rc=2。
+- **证据强度**：规则正误报、--ai-driver 开关、CI 基线与退出码语义经本地 45 项测试验证 [实测]；规则集覆盖范围未经第三方独立审核，不宣称已审核。
+
 ## 版本记录
 
 > **版本号按发布批次编号**（2026-12-09 归一）。一个待发布批次 = 一个版本号，档次取批次内最高语义级别：
 > MAJOR 能力边界变化 / MINOR 新增可独立使用入口 / PATCH 修 bug 与文案 / 纯内部重构不升版。
 > 此前按每次改动机械递增（patch 到 10、minor 到 11），未上传的编号已重排；旧号只作历史索引，见下方「原编号」。
 
+## 常见问题（误报与边界）
+
+1. **跑完退出码是 1 是不是工具坏了？** 不是。退出码 1 表示扫描正常完成且检出了问题（CI 用来拦截问题代码）；退出码 0 才是零问题，2 是用法/内部错误，3 是分析不完整。先看 JSON 里 `success` 字段：`true` 即扫描正常完成。
+2. **某条规则报得有道理但本场景可豁免怎么办？** 见 [误报与豁免指南](references/false-positive-guide.md)；合规映射查 [MISRA 对照](references/misra-mapping.md)，编译器差异查 [编译器差异坑清单](references/编译器差异坑清单.md)。
+3. **历史遗留项目问题太多，CI 一上就被存量淹没？** 用 `scripts/ci_scan.py` 先 `--update-baseline` 收进基线，之后只拦新增问题（见上文 CI 集成小节）。
+4. **C++ 文件支持到什么程度？** `.cpp/.cc/.cxx/.hpp/.hh` 做轻量检查（复用 C 规则 + 裸 `new` 检测），不做模板/重载语义分析，文档已如实标注边界。
+
+## 版本记录
+
 | 版本 | 日期 | 档次 | 本批次摘要 |
 |---|---|---|---|
+| 1.2.7 | 2026-12-23 | PATCH | 新增随包示例 `examples/sample_clean.c`（0 问题退出码 0）与 `examples/sample_issues.c`（故意含越界拷贝/忙等，退出码 1 预期），快速上手首行改跑样例修复干净环境首跑 rc=2「文件不存在: main.c」；补「常见问题（误报与边界）」章节 |
+| 1.2.6 | 2026-12-22 | 真正落地 `--freertos` 触发项目级扫描的条件（`do_nvic or do_dma or do_freertos`）；1.2.5 只改了文案没改条件 |
+| 1.2.5 | 2026-12-22 | 修 `--freertos` 单独使用不触发项目级扫描（原条件只要 --nvic/--dma）：现 `--nvic/--dma/--freertos` 任一即跑 `scan_project`；帮助文案同步 |
+| 1.2.4 | 2026-12-22 | 项目级扫描异常记 `project_scan_error` 并以退出码 3 结束（不再因异常落 unknown 而以 0 通过）；退出码注释与文档统一为 0/1/2/3；`ci_scan.py` 对 project_scan_error 同样退出 3 |
+| 1.2.3 | 2026-12-22 | CI 门禁不再把未完成/不完整分析当通过（AIG T09）：reviewer success=false 或有文件被跳过（读取/解析失败未审）时，`ci_scan.py` 退出 3 并打印原因，不写基线、不判 0；退出码说明补 3 |
+| 1.2.2 | 2026-12-22 | 统一证据报告（etk_evidence）：仅有未决 unknown 时结论由 pass 改为 undetermined、退出码 3（不再把未验证当通过）；退出码 3 同时覆盖目录扫描有文件被跳过/未知项；补 allowed-tools 声明；回归测试样例改为赋值判断且用参数列表调用 |
 | 1.2.0 | 2026-12-02 ~ 12-09 | MINOR | 项目级检查 `--nvic`/`--dma`（9 条规则）、CI 扫描器 `scripts/ci_scan.py` 与两套 CI 模板、两册参考（误报指南 / 编译器差异坑清单）、SARIF 与 `--strict-root`、HAL 回调与 CMSIS-RTOS2 覆盖；明细 12 条见下 |
 | 1.1.0 | 2026-11-13 | — | 平台已发布基线（SkillHub / ClawHub 均 live） |
 
@@ -201,6 +261,7 @@ JSON：`summary{high,medium,low,total}` + `issues[]{rule_id,severity,line,title,
 
 | 原编号 | 日期 | 变更 |
 |---|---|---|
+| 未发版（源码增补） | 2026-12-28 | 新增 opt-in `--ai-driver`（`review_code(..., ai_driver=True)`）AI 生成驱动八维专项 R101–R108 与 `references/ai-driver-review-checklist.md`；默认 27 条规则行为不变，`sample_clean.c` 在该档下仍 0 问题返回 0；存量版本号未改动 |
 | 1.3.10 | 2026-12-09 | 路由描述加固：与 `register-lookup` / `register-verify` 的边界重写，公平复测 8/11。**此前只升版本未留记录，本次补齐** |
 | 1.3.9 | 2026-12-03 | `NVIC-RTOS-002` 覆盖 HAL 回调（`->Instance == USARTx/TIMx`）与 CMSIS-RTOS2 `osMessageQueuePut`/`osSemaphoreRelease` 等 ISR-safe API；`Middlewares/Third_Party`、`Middlewares/ST` 与已知组件仍排除，`Middlewares/MyLib` 自定义代码改为扫描；`ci_scan` 新增 `--strict-root`。新增 6 项回归 |
 | 1.3.8 | 2026-12-03 | `scripts/ci_scan.py` 加固：内部错误退出码统一 2、显式基线不存在报 2、基线 `match` 不一致报 2、`scope`/`root` 不一致提示；GitHub Actions 模板补 `security-events: write`。新增 2 项回归 |

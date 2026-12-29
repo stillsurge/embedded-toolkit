@@ -491,7 +491,7 @@ def test_device_info_counts_vendor_and_hash(device):
     assert res["counts"]["peripherals"] == 11
     assert res["counts"]["derived_peripherals"] == 2
     assert res["counts"]["registers"] == 36
-    assert res["counts"]["fields"] == 52
+    assert res["counts"]["fields"] == 97
     assert res["counts"]["enums"] == 28
     assert res["counts"]["interrupts"] == 5
     with open(SYNTH, "rb") as fh:
